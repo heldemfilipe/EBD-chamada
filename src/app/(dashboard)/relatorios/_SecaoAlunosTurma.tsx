@@ -19,12 +19,13 @@ export interface AlunoTurmaStats {
 type Ordenacao = 'pct' | 'nome' | 'faltas'
 
 export function SecaoAlunosTurma({
-  turmaNome, labelPeriodo, alunos, chamadas,
+  turmaNome, labelPeriodo, alunos, chamadas, onVerFaltas,
 }: {
   turmaNome: string
   labelPeriodo: string
   alunos: AlunoTurmaStats[]
   chamadas: { id: string; data: string }[]
+  onVerFaltas: (aluno: { id: string; nome: string }) => void
 }) {
   const [visao, setVisao] = useState<'tabela' | 'mapa'>('tabela')
   const [ordem, setOrdem] = useState<Ordenacao>('pct')
@@ -120,7 +121,10 @@ export function SecaoAlunosTurma({
                         )}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <span className={cn('text-sm font-semibold', a.faltas === 0 ? 'text-green-600' : 'text-red-500')}>{a.faltas}</span>
+                        <button onClick={() => onVerFaltas(a)} title="Ver datas das faltas" data-no-print
+                          className={cn('text-sm font-semibold underline decoration-dotted underline-offset-4 hover:opacity-70', a.faltas === 0 ? 'text-green-600' : 'text-red-500')}>
+                          {a.faltas}
+                        </button>
                       </td>
                       <td className="px-4 py-3 text-center text-purple-600 hidden md:table-cell">{a.biblias}</td>
                       <td className="px-4 py-3 text-center text-orange-600 hidden md:table-cell">{a.revistas}</td>
@@ -154,7 +158,9 @@ export function SecaoAlunosTurma({
                   <tbody>
                     {ordenados.map(a => (
                       <tr key={a.id} className="border-t">
-                        <td className="sticky left-0 z-10 bg-card px-3 py-1.5 font-medium whitespace-nowrap">{a.nome}</td>
+                        <td className="sticky left-0 z-10 bg-card px-3 py-1.5 font-medium whitespace-nowrap">
+                          <button onClick={() => onVerFaltas(a)} title="Ver datas das faltas" className="hover:underline text-left">{a.nome}</button>
+                        </td>
                         {chamadas.map(c => {
                           const v = a.celulas[c.id]
                           return (

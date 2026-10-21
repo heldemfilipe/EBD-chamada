@@ -16,7 +16,10 @@ export const MIN_AULAS_ATENCAO = 3
 
 const corPosicao = (p: number) => p === 1 ? 'text-yellow-500' : p === 2 ? 'text-slate-400' : p === 3 ? 'text-orange-600' : 'text-muted-foreground'
 
-export function SecaoAlunos({ topAlunos, alunosAtencao }: { topAlunos: AlunoFrequente[]; alunosAtencao: AlunoFrequente[] }) {
+export function SecaoAlunos({ topAlunos, alunosAtencao, onVerFaltas }: {
+  topAlunos: AlunoFrequente[]; alunosAtencao: AlunoFrequente[]
+  onVerFaltas: (aluno: { id: string; nome: string }) => void
+}) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div id="section-topAlunos">
@@ -54,7 +57,10 @@ export function SecaoAlunos({ topAlunos, alunosAtencao }: { topAlunos: AlunoFreq
                           <p className="text-[10px] text-muted-foreground mt-0.5">{a.presentes}/{a.total}</p>
                         </TableCell>
                         <TableCell className="text-center hidden sm:table-cell">
-                          <span className={cn('text-sm font-semibold', a.faltas === 0 ? 'text-green-600' : 'text-red-500')}>{a.faltas}</span>
+                          <button onClick={() => onVerFaltas(a)} title="Ver datas das faltas" data-no-print
+                            className={cn('text-sm font-semibold underline decoration-dotted underline-offset-4 hover:opacity-70', a.faltas === 0 ? 'text-green-600' : 'text-red-500')}>
+                            {a.faltas}
+                          </button>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -83,7 +89,8 @@ export function SecaoAlunos({ topAlunos, alunosAtencao }: { topAlunos: AlunoFreq
             ) : (
               <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
                 {alunosAtencao.map(a => (
-                  <div key={a.id} className="flex items-center gap-3 p-3 rounded-lg border bg-red-500/5 border-red-500/20">
+                  <div key={a.id} onClick={() => onVerFaltas(a)} title="Ver datas das faltas"
+                    className="flex items-center gap-3 p-3 rounded-lg border bg-red-500/5 border-red-500/20 cursor-pointer hover:bg-red-500/10">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-medium text-sm truncate">{a.nome}</span>
@@ -94,7 +101,7 @@ export function SecaoAlunos({ topAlunos, alunosAtencao }: { topAlunos: AlunoFreq
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-muted-foreground truncate">{a.sala}</span>
-                        <span className="text-[11px] text-red-500 flex-shrink-0">{a.presentes}/{a.total} · {a.faltas} falta{a.faltas !== 1 ? 's' : ''}</span>
+                        <span className="text-[11px] text-red-500 flex-shrink-0">{a.presentes}/{a.total} · <span className="underline decoration-dotted underline-offset-2">{a.faltas} falta{a.faltas !== 1 ? 's' : ''}</span></span>
                       </div>
                     </div>
                   </div>

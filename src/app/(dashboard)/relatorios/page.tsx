@@ -29,6 +29,7 @@ import { SecaoAlunos, MIN_AULAS_ATENCAO, type AlunoFrequente } from './_SecaoAlu
 import { SecaoProfessores, type ProfessorDesempenho } from './_SecaoProfessores'
 import { SecaoVisitantes, type VisitanteRelatorio } from './_SecaoVisitantes'
 import { SecaoAlunosTurma, type AlunoTurmaStats } from './_SecaoAlunosTurma'
+import { FaltasAlunoDialog, type AlunoFaltasAlvo } from './_FaltasAlunoDialog'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 type FormatoExport = 'pdf' | 'excel' | 'csv'
@@ -78,6 +79,7 @@ export default function RelatoriosPage() {
   const [dadosTurma, setDadosTurma] = useState<Awaited<ReturnType<typeof buscarAlunosTurmaDetalhado>> | null>(null)
   const [sortVisitantes, setSortVisitantes] = useState<'visitas' | 'nome' | 'pct'>('visitas')
   const [carregando, setCarregando] = useState(true)
+  const [alunoFaltas, setAlunoFaltas] = useState<AlunoFaltasAlvo | null>(null)
 
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormato, setExportFormato] = useState<FormatoExport>('pdf')
@@ -510,10 +512,12 @@ export default function RelatoriosPage() {
         <SecaoSalas dados={dadosSala} mediaGeral={kpis.pct} />
 
         {turmaFiltro !== 'all' && alunosTurma.length > 0 && dadosTurma && (
-          <SecaoAlunosTurma turmaNome={labelTurma} labelPeriodo={labelPeriodo} alunos={alunosTurma} chamadas={dadosTurma.chamadas} />
+          <SecaoAlunosTurma turmaNome={labelTurma} labelPeriodo={labelPeriodo} alunos={alunosTurma} chamadas={dadosTurma.chamadas} onVerFaltas={setAlunoFaltas} />
         )}
 
-        <SecaoAlunos topAlunos={topAlunos} alunosAtencao={alunosAtencao} />
+        <SecaoAlunos topAlunos={topAlunos} alunosAtencao={alunosAtencao} onVerFaltas={setAlunoFaltas} />
+
+        <FaltasAlunoDialog aluno={alunoFaltas} chamadaIds={chamadaIds} labelPeriodo={labelPeriodo} onClose={() => setAlunoFaltas(null)} />
 
         <SecaoProfessores professores={professores} />
 

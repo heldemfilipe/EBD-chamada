@@ -95,6 +95,27 @@ export async function buscarRankingAlunos(chamadaIdsParam: string[], turmaFiltro
   }))
 }
 
+/** Registro de cada aula do aluno nas chamadas informadas (para conferir as datas das faltas). */
+export async function buscarFrequenciaAluno(alunoId: string, chamadaIdsParam: string[]) {
+  const { cid } = await exigirModulo('relatorios')
+  const chamadaIds = await filtrarChamadasDaCongregacao(chamadaIdsParam, cid)
+  if (chamadaIds.length === 0) return []
+
+  const rows = await sql`
+    SELECT c.id AS chamada_id, c.data, p.presente, t.nome AS turma_nome
+    FROM presencas p
+    JOIN chamadas c ON c.id = p.chamada_id
+    JOIN alunos a ON a.id = p.aluno_id AND a.congregacao_id = ${cid}
+    LEFT JOIN turmas t ON t.id = c.turma_id
+    WHERE p.aluno_id = ${alunoId} AND p.chamada_id = ANY(${chamadaIds}::uuid[])
+    ORDER BY c.data
+  `
+  return rows.map(r => ({
+    chamada_id: r.chamada_id as string, data: r.data as string,
+    presente: r.presente as boolean, turma_nome: (r.turma_nome ?? '—') as string,
+  }))
+}
+
 /**
  * Professores: aulas dadas vêm da ESCALA (quem foi escalado), e a presença
  * pessoal vem dos registros de chamada do professor como aluno (em qualquer turma).
