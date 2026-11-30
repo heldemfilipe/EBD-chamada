@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Copy, FileSpreadsheet, Loader2, RotateCcw, Save, Tags } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { salvarResumo } from '@/actions/revistas'
-import { moeda, nomeTrimestre, type AjusteResumo, type TipoRevista } from '@/lib/revistas'
+import { moeda, nomeTrimestre, temLivroExtra, type AjusteResumo, type TipoRevista } from '@/lib/revistas'
 import { toast } from '@/lib/toast'
 import type { DadosRevistas } from './_tipos'
 
@@ -56,6 +56,7 @@ export function Resumo({ dados, podeEditar, onSalvo, onCategorias }: {
       const cat = i.turma_id ? catDaTurma.get(i.turma_id) : null
       const alvo = cat ? (calc.get(cat) ?? calc.set(cat, zero()).get(cat)!) : sem
       alvo[i.tipo] += i.quantidade
+      if (temLivroExtra(i)) alvo.livro_apoio += i.quantidade
     }
     return { calculado: calc, semCategoria: sem }
   }, [dados.itens, dados.turmas])

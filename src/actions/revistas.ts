@@ -73,7 +73,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
   if (atual) {
     const [rows, ajs] = await Promise.all([
       sql`
-        SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.recebido, i.pago, i.pagador_id,
+        SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.livro_apoio, i.recebido, i.pago, i.pagador_id,
           COALESCE(NULLIF(i.nome, ''), a.nome, p.nome) AS nome,
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
           COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento
@@ -90,7 +90,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     itens = rows.map(r => ({
       id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
       nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento,
-      tipo: r.tipo, quantidade: r.quantidade, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id,
+      tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id,
     }))
     ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))
   }
@@ -189,8 +189,8 @@ export async function criarPedido(dados: {
         const mapa = new Map<string, string>()
         for (const a of antigos) {
           const [n] = await tx`
-            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade)
-            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade})
+            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio)
+            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade}, ${!!a.livro_apoio})
             RETURNING id
           `
           mapa.set(a.id, n.id)
@@ -275,6 +275,7 @@ export async function salvarItem(pedidoId: string, dados: {
   telefone?: string | null
   tipo: TipoRevista
   quantidade?: number
+  livro_apoio?: boolean
   pagador_id?: string | null
 }): Promise<Resultado<{ id: string }>> {
   try {
@@ -302,12 +303,13 @@ export async function salvarItem(pedidoId: string, dados: {
     const telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
     const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
     const pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
+    const livro = dados.tipo !== 'livro_apoio' && !!dados.livro_apoio
 
     if (dados.id) {
       const [r] = await sql`
         UPDATE revista_itens SET turma_id = ${dados.turma_id}, origem = ${dados.origem},
           aluno_id = ${alunoId}, professor_id = ${professorId}, nome = ${nome}, telefone = ${telefone},
-          tipo = ${dados.tipo}, quantidade = ${quantidade}, pagador_id = ${pagador}
+          tipo = ${dados.tipo}, quantidade = ${quantidade}, livro_apoio = ${livro}, pagador_id = ${pagador}
         WHERE id = ${dados.id} AND pedido_id = ${pedidoId}
         RETURNING id
       `
@@ -315,8 +317,8 @@ export async function salvarItem(pedidoId: string, dados: {
       return { success: true, id: r.id }
     }
     const [r] = await sql`
-      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, pagador_id)
-      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${pagador})
+      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_id)
+      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${livro}, ${pagador})
       RETURNING id
     `
     return { success: true, id: r.id }
@@ -330,6 +332,7 @@ export async function atualizarItem(itemId: string, patch: {
   recebido?: boolean
   pago?: boolean
   tipo?: TipoRevista
+  livro_apoio?: boolean
   turma_id?: string | null
   pagador_id?: string | null
 }): Promise<Resultado> {
@@ -344,6 +347,7 @@ export async function atualizarItem(itemId: string, patch: {
 
     if (patch.recebido !== undefined) await sql`UPDATE revista_itens SET recebido = ${!!patch.recebido} WHERE id = ${itemId}`
     if (patch.pago !== undefined) await sql`UPDATE revista_itens SET pago = ${!!patch.pago} WHERE id = ${itemId}`
+    if (patch.livro_apoio !== undefined) await sql`UPDATE revista_itens SET livro_apoio = ${!!patch.livro_apoio} WHERE id = ${itemId}`
     if (patch.tipo !== undefined) {
       if (!TIPOS.includes(patch.tipo)) return { success: false, error: 'Tipo de revista inválido.' }
       await sql`UPDATE revista_itens SET tipo = ${patch.tipo} WHERE id = ${itemId}`

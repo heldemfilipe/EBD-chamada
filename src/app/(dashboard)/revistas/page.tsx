@@ -25,7 +25,7 @@ import {
   CategoriasDialog, ItemDialog, MensagemCobrancaDialog, NovoPedidoDialog, PrecosDialog,
 } from './_Dialogos'
 
-type Patch = Partial<Pick<ItemRevista, 'recebido' | 'pago' | 'tipo'>>
+type Patch = Partial<Pick<ItemRevista, 'recebido' | 'pago' | 'tipo' | 'livro_apoio'>>
 
 export default function RevistasPage() {
   const { podeEditar: podeEditarModulo } = useAuth()

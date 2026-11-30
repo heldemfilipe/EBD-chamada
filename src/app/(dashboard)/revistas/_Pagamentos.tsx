@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CheckCheck, MessageCircle, PhoneOff, Search, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeDoItem, precoDoItem,
+  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeDoItem, precoDoItem, temLivroExtra,
   type ConfigRevista, type ItemRevista, type Pedido, type TurmaRevista,
 } from '@/lib/revistas'
 import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
@@ -79,13 +79,23 @@ export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtuali
     todos: grupos.length,
   }
 
-  const tipoLabel = (i: ItemRevista) => TIPOS_REVISTA.find(t => t.id === i.tipo)?.label ?? i.tipo
+  const tipoLabel = (i: ItemRevista) => {
+    if (i.tipo === 'livro_apoio') return 'Livro de apoio'
+    const base = TIPOS_REVISTA.find(t => t.id === i.tipo)?.label ?? i.tipo
+    return temLivroExtra(i) ? `${base} + livro de apoio` : base
+  }
 
   const mensagem = (g: GrupoPagamento) => {
     const abertos = g.itens.filter(i => !i.pago)
     return montarMensagemCobranca(config.mensagem_cobranca, {
       nome: nomeDoItem(g.pagador),
-      itens: abertos.map(i => ({ descricao: `${nomeDoItem(i)} — ${tipoLabel(i)}`, valor: precoDoItem(i, pedido.precos) })),
+      itens: abertos.flatMap(i => {
+        const nome = nomeDoItem(i)
+        const revista = { descricao: `${nome} — ${i.tipo === 'livro_apoio' ? 'Livro de apoio' : TIPOS_REVISTA.find(t => t.id === i.tipo)?.label}`, valor: precoDoItem({ ...i, livro_apoio: false }, pedido.precos) }
+        return temLivroExtra(i)
+          ? [revista, { descricao: `${nome} — Livro de apoio`, valor: pedido.precos.livro_apoio * i.quantidade }]
+          : [revista]
+      }),
       total: g.aberto,
       ano: pedido.ano,
       trimestre: pedido.trimestre,

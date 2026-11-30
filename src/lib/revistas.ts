@@ -7,7 +7,7 @@ export type OrigemItem = 'aluno' | 'professor' | 'avulso' | 'reserva'
 export const TIPOS_REVISTA: { id: TipoRevista; label: string; curto: string }[] = [
   { id: 'professor',   label: 'Professor',      curto: 'Professor' },
   { id: 'aluno',       label: 'Aluno',          curto: 'Aluno' },
-  { id: 'livro_apoio', label: 'Livro de apoio', curto: 'Livro apoio' },
+  { id: 'livro_apoio', label: 'Só livro de apoio', curto: 'Só livro' },
 ]
 
 export const ORIGEM_LABEL: Record<OrigemItem, string> = {
@@ -45,6 +45,8 @@ export interface ItemRevista {
   data_nascimento: string | null
   tipo: TipoRevista
   quantidade: number
+  /** Leva também o livro de apoio (além da revista de professor/aluno) */
+  livro_apoio: boolean
   recebido: boolean
   pago: boolean
   pagador_id: string | null
@@ -108,8 +110,12 @@ export const VARIAVEIS_COBRANCA: { chave: string; descricao: string }[] = [
   { chave: '{pix}',           descricao: 'Linha com a chave PIX (fica vazia se não houver)' },
 ]
 
-export function precoDoItem(item: Pick<ItemRevista, 'tipo' | 'quantidade'>, precos: Precos): number {
-  return (precos[item.tipo] ?? 0) * item.quantidade
+/** Leva o livro de apoio junto com a revista */
+export const temLivroExtra = (item: Pick<ItemRevista, 'tipo' | 'livro_apoio'>) => item.livro_apoio && item.tipo !== 'livro_apoio'
+
+export function precoDoItem(item: Pick<ItemRevista, 'tipo' | 'quantidade' | 'livro_apoio'>, precos: Precos): number {
+  const livro = temLivroExtra(item) ? precos.livro_apoio : 0
+  return ((precos[item.tipo] ?? 0) + livro) * item.quantidade
 }
 
 export const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

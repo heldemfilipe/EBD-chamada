@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -205,6 +206,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const [turma, setTurma] = useState(SEM_TURMA)
   const [tipo, setTipo] = useState<TipoRevista>('aluno')
   const [quantidade, setQuantidade] = useState('1')
+  const [livro, setLivro] = useState(false)
   const [pagador, setPagador] = useState(PROPRIA_PESSOA)
   const [salvando, setSalvando] = useState(false)
 
@@ -219,6 +221,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setTurma(item ? item.turma_id ?? SEM_TURMA : turmaInicial ?? SEM_TURMA)
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
+    setLivro(item?.livro_apoio ?? false)
     setPagador(item?.pagador_id ?? PROPRIA_PESSOA)
   }, [open, item, turmaInicial])
 
@@ -248,6 +251,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       turma_id: turma === SEM_TURMA ? null : turma,
       tipo,
       quantidade: origem === 'reserva' ? Number(quantidade) : 1,
+      livro_apoio: tipo !== 'livro_apoio' && livro,
       pagador_id: origem === 'reserva' || pagador === PROPRIA_PESSOA ? null : pagador,
     })
     setSalvando(false)
@@ -335,6 +339,13 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
               </Select>
             </div>
           </div>
+
+          {tipo !== 'livro_apoio' && (
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <Checkbox checked={livro} onCheckedChange={v => setLivro(v === true)} />
+              Leva também o livro de apoio
+            </label>
+          )}
 
           {origem === 'reserva' ? (
             <div className="space-y-1.5">

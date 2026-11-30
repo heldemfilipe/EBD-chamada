@@ -59,12 +59,15 @@ CREATE TABLE IF NOT EXISTS revista_itens (
   telefone      TEXT,                         -- usado para pessoa avulsa
   tipo          TEXT NOT NULL DEFAULT 'aluno' CHECK (tipo IN ('professor','aluno','livro_apoio')),
   quantidade    INT  NOT NULL DEFAULT 1 CHECK (quantidade > 0),
+  livro_apoio   BOOLEAN NOT NULL DEFAULT FALSE,             -- leva também o livro de apoio
   recebido      BOOLEAN NOT NULL DEFAULT FALSE,
   pago          BOOLEAN NOT NULL DEFAULT FALSE,
   pagador_id    UUID REFERENCES revista_itens(id) ON DELETE SET NULL,  -- quem paga (null = a própria pessoa)
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_revista_itens_pedido ON revista_itens(pedido_id);
+-- Para quem já rodou a primeira versão deste script
+ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS livro_apoio BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- ─── 5. Ajustes manuais do resumo (números enviados no pedido) ───────────────
 CREATE TABLE IF NOT EXISTS revista_resumo_ajustes (

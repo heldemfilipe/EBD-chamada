@@ -426,9 +426,10 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
       {
         titulo: 'Aba Lista',
         blocos: [
-          { tipo: 'p', texto: 'Mostra as revistas separadas por turma, como na planilha: **Nome**, **Tipo** (Professor, Aluno ou Livro de apoio), **Recebido** e **Pago**.' },
+          { tipo: 'p', texto: 'Mostra as revistas separadas por turma, como na planilha: **Nome**, **Tipo** (Professor, Aluno ou Só livro de apoio), **Livro**, **Rec.** (recebido) e **Pago**. Clique no nome da turma para recolher ou abrir a lista.' },
           { tipo: 'lista', itens: [
-            'O aviso ⚠ com a idade aparece quando a pessoa está fora da faixa etária da turma: use **Editar** para trocar a turma da revista.',
+            'Marque **Livro** para quem leva a revista **e** o livro de apoio (professor ou aluno). O valor do livro é somado na cobrança.',
+            'O aviso ⚠ com a idade aparece quando um aluno está fora da faixa etária da turma: use **Editar** para trocar a turma da revista.',
             '**Adicionar** inclui uma **pessoa avulsa** (quem não frequenta a EBD mas quer a revista), uma **reserva** (revistas a mais para alunos novos) ou alguém do cadastro.',
             '**Incluir novos do cadastro** traz os alunos e professores cadastrados depois que o pedido foi criado.',
             'Em **Editar** você escolhe **Quem paga**: por exemplo, as revistas da esposa e das filhas no nome do marido.',
