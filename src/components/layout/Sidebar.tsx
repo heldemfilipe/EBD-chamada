@@ -20,6 +20,7 @@ import {
   Loader2,
   Church,
   ChevronRight,
+  HelpCircle,
 } from 'lucide-react'
 import { useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -254,6 +255,21 @@ export function Sidebar() {
                 <ThemeToggle />
               </div>
             )}
+
+            {/* Ajuda */}
+            <Link
+              href="/ajuda"
+              onClick={() => setIsOpen(false)}
+              className={cn(
+                "w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-colors",
+                pathname === '/ajuda'
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              <HelpCircle className="h-4 w-4" />
+              <span>Ajuda</span>
+            </Link>
 
             {/* Botão de logout */}
             <button

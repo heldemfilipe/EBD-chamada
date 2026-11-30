@@ -37,7 +37,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     if (seg === 'congregacoes') return isAdminGeral
     if (seg === 'usuarios') return podeGerenciarUsuarios
     if (seg === 'notificacoes') return isAdmin
-    if (seg === 'minha-conta') return true
+    if (seg === 'minha-conta' || seg === 'ajuda') return true
     const modulo = ROTAS_MODULO[seg]
     return modulo ? modulosPermitidos.includes(modulo) : true
   }
