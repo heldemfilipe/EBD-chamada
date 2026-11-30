@@ -21,6 +21,7 @@ import {
   Church,
   ChevronRight,
   HelpCircle,
+  BookCopy,
 } from 'lucide-react'
 import { useState } from 'react'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -35,6 +36,7 @@ const allMenuItems = [
   { title: 'Chamada',     icon: ClipboardCheck,   href: '/chamada',     modulo: 'chamada'     },
   { title: 'Escala',        icon: CalendarDays, href: '/escala',       modulo: 'escala'       },
   { title: 'Relatórios',   icon: BarChart3,    href: '/relatorios',   modulo: 'relatorios'   },
+  { title: 'Revistas',     icon: BookCopy,     href: '/revistas',     modulo: 'revistas'     },
 ]
 
 export function Sidebar() {

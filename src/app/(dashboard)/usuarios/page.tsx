@@ -18,7 +18,7 @@ import {
 import {
   Plus, Shield, ShieldCheck, Users, UserCheck, Edit, Power, Trash2, Search, Church, Layers,
   LayoutDashboard, GraduationCap, BookOpen, ClipboardCheck, UserCog,
-  CalendarDays, BarChart3, Eye, EyeOff, Loader2, Key, KeyRound, AlertTriangle, Globe, SlidersHorizontal,
+  CalendarDays, BarChart3, BookCopy, Eye, EyeOff, Loader2, Key, KeyRound, AlertTriangle, Globe, SlidersHorizontal,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -66,6 +66,7 @@ const MODULOS_INFO = [
   { id: 'chamada',     label: 'Chamada',      icon: ClipboardCheck },
   { id: 'escala',      label: 'Escala',       icon: CalendarDays },
   { id: 'relatorios',  label: 'Relatórios',   icon: BarChart3 },
+  { id: 'revistas',    label: 'Revistas',     icon: BookCopy },
   { id: 'usuarios',    label: 'Usuários',     icon: UserCog },
 ]
 

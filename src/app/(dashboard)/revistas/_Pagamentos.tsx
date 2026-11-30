@@ -1,0 +1,198 @@
+"use client"
+
+import { useMemo, useState } from 'react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CheckCheck, MessageCircle, PhoneOff, Search, Undo2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import {
+  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeDoItem, precoDoItem,
+  type ConfigRevista, type ItemRevista, type Pedido, type TurmaRevista,
+} from '@/lib/revistas'
+import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
+import { CobrarDialog } from './_Dialogos'
+
+export interface GrupoPagamento {
+  pagador: ItemRevista
+  itens: ItemRevista[]
+  total: number
+  pago: number
+  aberto: number
+}
+
+/** Junta as revistas por quem paga (seguindo a cadeia "pago por"). Reservas ficam de fora. */
+export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido): GrupoPagamento[] {
+  const porId = new Map(itens.map(i => [i.id, i]))
+  const raiz = (item: ItemRevista) => {
+    let atual = item
+    for (let n = 0; n < 10 && atual.pagador_id; n++) {
+      const prox = porId.get(atual.pagador_id)
+      if (!prox || prox.id === item.id) break
+      atual = prox
+    }
+    return atual
+  }
+  const grupos = new Map<string, GrupoPagamento>()
+  for (const item of itens) {
+    if (item.origem === 'reserva') continue
+    const p = raiz(item)
+    const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
+    const valor = precoDoItem(item, pedido.precos)
+    g.itens.push(item)
+    g.total += valor
+    if (item.pago) g.pago += valor
+    else g.aberto += valor
+    grupos.set(p.id, g)
+  }
+  // O próprio pagador primeiro na lista de itens do grupo
+  grupos.forEach(g => g.itens.sort((a, b) => (a.id === g.pagador.id ? -1 : b.id === g.pagador.id ? 1 : 0)))
+  return Array.from(grupos.values())
+}
+
+export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtualizar, onMarcarGrupo }: {
+  itens: ItemRevista[]
+  pedido: Pedido
+  turmas: TurmaRevista[]
+  config: ConfigRevista
+  podeEditar: boolean
+  onAtualizar: (item: ItemRevista, patch: { pago: boolean }) => void
+  onMarcarGrupo: (ids: string[], pago: boolean) => void
+}) {
+  const [filtro, setFiltro] = useState<'aberto' | 'pago' | 'todos'>('aberto')
+  const [busca, setBusca] = useState('')
+  const [cobranca, setCobranca] = useState<GrupoPagamento | null>(null)
+
+  const turmaNome = new Map(turmas.map(t => [t.id, t.nome]))
+  const grupos = useMemo(() => agruparPorPagador(itens, pedido), [itens, pedido])
+  const termo = busca.trim().toLowerCase()
+
+  const visiveis = grupos
+    .filter(g => filtro === 'todos' || (filtro === 'aberto' ? g.aberto > 0 : g.aberto === 0))
+    .filter(g => !termo || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
+    .sort((a, b) => (b.aberto > 0 ? 1 : 0) - (a.aberto > 0 ? 1 : 0) || nomeDoItem(a.pagador).localeCompare(nomeDoItem(b.pagador)))
+
+  const contagem = {
+    aberto: grupos.filter(g => g.aberto > 0).length,
+    pago: grupos.filter(g => g.aberto === 0).length,
+    todos: grupos.length,
+  }
+
+  const tipoLabel = (i: ItemRevista) => TIPOS_REVISTA.find(t => t.id === i.tipo)?.label ?? i.tipo
+
+  const mensagem = (g: GrupoPagamento) => {
+    const abertos = g.itens.filter(i => !i.pago)
+    return montarMensagemCobranca(config.mensagem_cobranca, {
+      nome: nomeDoItem(g.pagador),
+      itens: abertos.map(i => ({ descricao: `${nomeDoItem(i)} — ${tipoLabel(i)}`, valor: precoDoItem(i, pedido.precos) })),
+      total: g.aberto,
+      ano: pedido.ano,
+      trimestre: pedido.trimestre,
+      chavePix: config.chave_pix,
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar pessoa" className="pl-9" />
+        </div>
+        <div className="flex rounded-lg border p-0.5 text-sm">
+          {([['aberto', 'Em aberto'], ['pago', 'Pagos'], ['todos', 'Todos']] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setFiltro(id)}
+              className={cn('px-3 py-1.5 rounded-md transition-colors', filtro === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              {label} <span className="opacity-70">({contagem[id]})</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {visiveis.length === 0 ? (
+        <p className="text-sm text-muted-foreground text-center py-10">
+          {filtro === 'aberto' && !termo ? 'Ninguém com pagamento em aberto. 🙌' : 'Nada encontrado.'}
+        </p>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {visiveis.map(g => {
+            const tel = telefoneWhatsApp(g.pagador.telefone)
+            const quitado = g.aberto === 0
+            return (
+              <Card key={g.pagador.id} className={cn(quitado && 'opacity-80')}>
+                <CardContent className="p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold truncate">{nomeDoItem(g.pagador)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {g.itens.length} revista{g.itens.length > 1 ? 's' : ''} · total {moeda(g.total)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      {quitado ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-green-500/15 text-green-600 px-2 py-0.5 text-xs font-medium">
+                          <CheckCheck className="h-3.5 w-3.5" />Pago
+                        </span>
+                      ) : (
+                        <>
+                          <p className="text-lg font-bold text-amber-600 dark:text-amber-400 leading-tight">{moeda(g.aberto)}</p>
+                          <p className="text-[11px] text-muted-foreground">em aberto</p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <ul className="space-y-1">
+                    {g.itens.map(i => (
+                      <li key={i.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={i.pago} disabled={!podeEditar} onCheckedChange={v => onAtualizar(i, { pago: v === true })} aria-label="Pago" />
+                        <span className={cn('flex-1 min-w-0 truncate', i.pago && 'line-through text-muted-foreground')}>
+                          {nomeDoItem(i)} <span className="text-xs text-muted-foreground">· {tipoLabel(i)}{i.turma_id && turmaNome.get(i.turma_id) ? ` · ${turmaNome.get(i.turma_id)}` : ''}</span>
+                        </span>
+                        <span className="text-xs tabular-nums text-muted-foreground">{moeda(precoDoItem(i, pedido.precos))}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {podeEditar && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {!quitado && (
+                        tel ? (
+                          <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={() => setCobranca(g)}>
+                            <MessageCircle className="h-4 w-4 mr-1.5" />Cobrar no WhatsApp
+                          </Button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Cadastre o telefone para cobrar pelo WhatsApp">
+                            <PhoneOff className="h-3.5 w-3.5" />Sem telefone
+                          </span>
+                        )
+                      )}
+                      {quitado ? (
+                        <Button size="sm" variant="ghost" onClick={() => onMarcarGrupo(g.itens.map(i => i.id), false)}>
+                          <Undo2 className="h-4 w-4 mr-1.5" />Desfazer pagamento
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => onMarcarGrupo(g.itens.filter(i => !i.pago).map(i => i.id), true)}>
+                          <CheckCheck className="h-4 w-4 mr-1.5" />Marcar tudo como pago
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <CobrarDialog
+        open={!!cobranca}
+        onClose={() => setCobranca(null)}
+        nome={cobranca ? nomeDoItem(cobranca.pagador) : ''}
+        telefone={cobranca?.pagador.telefone ?? null}
+        mensagem={cobranca ? mensagem(cobranca) : ''}
+      />
+    </div>
+  )
+}

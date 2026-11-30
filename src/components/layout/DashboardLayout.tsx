@@ -20,6 +20,7 @@ const ROTAS_MODULO: Record<string, string> = {
   chamada: 'chamada',
   escala: 'escala',
   relatorios: 'relatorios',
+  revistas: 'revistas',
 }
 const ORDEM_ROTAS = Object.keys(ROTAS_MODULO)
 

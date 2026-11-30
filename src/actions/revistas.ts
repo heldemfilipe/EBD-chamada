@@ -1,0 +1,481 @@
+"use server"
+
+import sql from '@/lib/db'
+import { exigirModulo } from '@/lib/sessao'
+import {
+  MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre,
+  type AjusteResumo, type Categoria, type ConfigRevista, type ItemRevista, type OrigemItem,
+  type Pedido, type Precos, type TipoRevista, type TurmaRevista,
+} from '@/lib/revistas'
+
+type Resultado<T = {}> = ({ success: true } & T) | { success: false; error: string }
+
+const erro = (e: any): { success: false; error: string } => ({ success: false, error: e?.message ?? 'Erro inesperado.' })
+
+const TIPOS: TipoRevista[] = ['professor', 'aluno', 'livro_apoio']
+const ORIGENS: OrigemItem[] = ['aluno', 'professor', 'avulso', 'reserva']
+
+function numero(v: unknown, padrao: number): number {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : padrao
+}
+
+function mapPedido(p: any): Pedido {
+  return {
+    id: p.id, ano: p.ano, trimestre: p.trimestre, observacoes: p.observacoes ?? null,
+    precos: { professor: Number(p.preco_professor), aluno: Number(p.preco_aluno), livro_apoio: Number(p.preco_livro_apoio) },
+  }
+}
+
+async function assertPedido(pedidoId: string, cid: string) {
+  const [p] = await sql`SELECT id FROM revista_pedidos WHERE id = ${pedidoId} AND congregacao_id = ${cid}`
+  if (!p) throw new Error('Pedido não encontrado.')
+}
+
+async function assertTurma(turmaId: string | null, cid: string) {
+  if (!turmaId) return
+  const [t] = await sql`SELECT id FROM turmas WHERE id = ${turmaId} AND congregacao_id = ${cid}`
+  if (!t) throw new Error('Turma inválida.')
+}
+
+async function assertPagador(pagadorId: string | null, pedidoId: string, itemId?: string) {
+  if (!pagadorId || pagadorId === itemId) return
+  const [p] = await sql`SELECT id FROM revista_itens WHERE id = ${pagadorId} AND pedido_id = ${pedidoId}`
+  if (!p) throw new Error('Pagador inválido.')
+}
+
+// ─── Leitura ─────────────────────────────────────────────────────────────────
+
+export async function buscarRevistas(pedidoId?: string | null) {
+  const { cid } = await exigirModulo('revistas')
+
+  const pedidos = await sql`
+    SELECT id, ano, trimestre, preco_professor, preco_aluno, preco_livro_apoio, observacoes
+    FROM revista_pedidos WHERE congregacao_id = ${cid}
+    ORDER BY ano DESC, trimestre DESC
+  `
+  const foco = proximoTrimestre()
+  const atual = pedidos.find(p => p.id === pedidoId)
+    ?? pedidos.find(p => p.ano === foco.ano && p.trimestre === foco.trimestre)
+    ?? pedidos[0]
+    ?? null
+
+  const [turmas, categorias, configRow, alunos, professores] = await Promise.all([
+    sql`SELECT id, nome, cor, idade_min, idade_max, revista_categoria_id FROM turmas WHERE ativa = true AND congregacao_id = ${cid} ORDER BY nome`,
+    sql`SELECT id, nome, faixa_idade, ordem FROM revista_categorias WHERE congregacao_id = ${cid} ORDER BY ordem, nome`,
+    sql`SELECT mensagem_cobranca, chave_pix FROM revista_config WHERE congregacao_id = ${cid}`,
+    sql`SELECT id, nome, turma_id FROM alunos WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
+    sql`SELECT id, nome FROM professores WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
+  ])
+
+  let itens: ItemRevista[] = []
+  let ajustes: AjusteResumo[] = []
+  if (atual) {
+    const [rows, ajs] = await Promise.all([
+      sql`
+        SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.recebido, i.pago, i.pagador_id,
+          COALESCE(NULLIF(i.nome, ''), a.nome, p.nome) AS nome,
+          COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
+          COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento
+        FROM revista_itens i
+        LEFT JOIN alunos a ON a.id = i.aluno_id
+        LEFT JOIN professores p ON p.id = i.professor_id
+        WHERE i.pedido_id = ${atual.id}
+        ORDER BY CASE i.tipo WHEN 'professor' THEN 0 WHEN 'livro_apoio' THEN 1 ELSE 2 END,
+                 CASE WHEN i.origem = 'reserva' THEN 1 ELSE 0 END,
+                 lower(COALESCE(NULLIF(i.nome, ''), a.nome, p.nome, ''))
+      `,
+      sql`SELECT categoria_id, professor, aluno, livro_apoio FROM revista_resumo_ajustes WHERE pedido_id = ${atual.id}`,
+    ])
+    itens = rows.map(r => ({
+      id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
+      nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento,
+      tipo: r.tipo, quantidade: r.quantidade, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id,
+    }))
+    ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))
+  }
+
+  return {
+    pedidos: pedidos.map(p => ({ id: p.id as string, ano: p.ano as number, trimestre: p.trimestre as number })),
+    pedido: atual ? mapPedido(atual) : null,
+    itens,
+    ajustes,
+    turmas: turmas as unknown as TurmaRevista[],
+    categorias: categorias as unknown as Categoria[],
+    config: {
+      mensagem_cobranca: configRow[0]?.mensagem_cobranca ?? MENSAGEM_COBRANCA_PADRAO,
+      chave_pix: configRow[0]?.chave_pix ?? null,
+    } as ConfigRevista,
+    cadastro: {
+      alunos: alunos.map(a => ({ id: a.id as string, nome: a.nome as string, turma_id: a.turma_id as string | null })),
+      professores: professores.map(p => ({ id: p.id as string, nome: p.nome as string })),
+    },
+  }
+}
+
+// ─── Pedido ──────────────────────────────────────────────────────────────────
+
+/** Linhas iniciais a partir do cadastro atual (alunos ativos + professores por turma que lecionam). */
+async function itensDoCadastro(cid: string) {
+  const [alunos, profTurmas] = await Promise.all([
+    sql`
+      SELECT id, turma_id, responsavel FROM alunos
+      WHERE ativo = true AND congregacao_id = ${cid}
+    `,
+    sql`
+      SELECT p.id AS professor_id, pt.turma_id
+      FROM professores p
+      JOIN professor_turmas pt ON pt.professor_id = p.id
+      JOIN turmas t ON t.id = pt.turma_id AND t.ativa = true
+      WHERE p.ativo = true AND p.congregacao_id = ${cid}
+    `,
+  ])
+  const linhas: { turma_id: string | null; origem: OrigemItem; aluno_id: string | null; professor_id: string | null; tipo: TipoRevista }[] = []
+  const lecionaEm = new Set(profTurmas.map(pt => `${pt.professor_id}:${pt.turma_id}`))
+  for (const pt of profTurmas) {
+    linhas.push({ turma_id: pt.turma_id, origem: 'professor', aluno_id: null, professor_id: pt.professor_id, tipo: 'professor' })
+  }
+  for (const a of alunos) {
+    // Professor que também é aluno: só entra como aluno se não lecionar nessa mesma turma
+    const resp = String(a.responsavel ?? '')
+    if (resp.startsWith('professor:') && lecionaEm.has(`${resp.slice(10)}:${a.turma_id}`)) continue
+    linhas.push({ turma_id: a.turma_id, origem: 'aluno', aluno_id: a.id, professor_id: null, tipo: 'aluno' })
+  }
+  return linhas
+}
+
+export async function criarPedido(dados: {
+  ano: number
+  trimestre: number
+  modo: 'cadastro' | 'copiar' | 'vazio'
+  copiarDe?: string | null
+}): Promise<Resultado<{ id: string }>> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    const ano = Math.trunc(Number(dados.ano))
+    const tri = Math.trunc(Number(dados.trimestre))
+    if (ano < 2000 || ano > 2100 || tri < 1 || tri > 4) return { success: false, error: 'Ano ou trimestre inválido.' }
+
+    const [existe] = await sql`SELECT id FROM revista_pedidos WHERE congregacao_id = ${cid} AND ano = ${ano} AND trimestre = ${tri}`
+    if (existe) return { success: false, error: 'Já existe um pedido para este trimestre.' }
+
+    // Preços: do pedido copiado, senão do último pedido, senão o padrão
+    const [base] = dados.modo === 'copiar' && dados.copiarDe
+      ? await sql`SELECT * FROM revista_pedidos WHERE id = ${dados.copiarDe} AND congregacao_id = ${cid}`
+      : await sql`SELECT * FROM revista_pedidos WHERE congregacao_id = ${cid} ORDER BY ano DESC, trimestre DESC LIMIT 1`
+    if (dados.modo === 'copiar' && !base) return { success: false, error: 'Pedido de origem não encontrado.' }
+
+    const id = await sql.begin(async t => {
+      const tx = t as unknown as typeof sql // tipagem do postgres.js não expõe a assinatura de chamada
+      const [novo] = await tx`
+        INSERT INTO revista_pedidos (congregacao_id, ano, trimestre, preco_professor, preco_aluno, preco_livro_apoio)
+        VALUES (${cid}, ${ano}, ${tri},
+          ${base ? base.preco_professor : PRECOS_PADRAO.professor},
+          ${base ? base.preco_aluno : PRECOS_PADRAO.aluno},
+          ${base ? base.preco_livro_apoio : PRECOS_PADRAO.livro_apoio})
+        RETURNING id
+      `
+      if (dados.modo === 'cadastro') {
+        const linhas = await itensDoCadastro(cid)
+        if (linhas.length) {
+          await tx`
+            INSERT INTO revista_itens ${tx(linhas.map(l => ({ ...l, pedido_id: novo.id })),
+              'pedido_id', 'turma_id', 'origem', 'aluno_id', 'professor_id', 'tipo')}
+          `
+        }
+      } else if (dados.modo === 'copiar' && base) {
+        // Copia as linhas (sem recebido/pago) e refaz o vínculo de quem paga
+        const antigos = await tx`SELECT * FROM revista_itens WHERE pedido_id = ${base.id} ORDER BY created_at`
+        const mapa = new Map<string, string>()
+        for (const a of antigos) {
+          const [n] = await tx`
+            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade)
+            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade})
+            RETURNING id
+          `
+          mapa.set(a.id, n.id)
+        }
+        for (const a of antigos) {
+          if (a.pagador_id && mapa.has(a.pagador_id)) {
+            await tx`UPDATE revista_itens SET pagador_id = ${mapa.get(a.pagador_id)!} WHERE id = ${mapa.get(a.id)!}`
+          }
+        }
+        await tx`
+          INSERT INTO revista_resumo_ajustes (pedido_id, categoria_id, professor, aluno, livro_apoio)
+          SELECT ${novo.id}, categoria_id, professor, aluno, livro_apoio FROM revista_resumo_ajustes WHERE pedido_id = ${base.id}
+        `
+      }
+      return novo.id as string
+    })
+    return { success: true, id }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+export async function excluirPedido(pedidoId: string): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await sql`DELETE FROM revista_pedidos WHERE id = ${pedidoId} AND congregacao_id = ${cid}`
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+export async function salvarPrecos(pedidoId: string, precos: Precos): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await sql`
+      UPDATE revista_pedidos SET
+        preco_professor = ${numero(precos.professor, PRECOS_PADRAO.professor)},
+        preco_aluno = ${numero(precos.aluno, PRECOS_PADRAO.aluno)},
+        preco_livro_apoio = ${numero(precos.livro_apoio, PRECOS_PADRAO.livro_apoio)}
+      WHERE id = ${pedidoId} AND congregacao_id = ${cid}
+    `
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+/** Inclui no pedido os alunos/professores do cadastro que ainda não estão nele. */
+export async function incluirNovosDoCadastro(pedidoId: string): Promise<Resultado<{ incluidos: number }>> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    const existentes = await sql`SELECT aluno_id, professor_id, turma_id FROM revista_itens WHERE pedido_id = ${pedidoId}`
+    const alunosNoPedido = new Set(existentes.filter(e => e.aluno_id).map(e => e.aluno_id))
+    const professoresNoPedido = new Set(existentes.filter(e => e.professor_id).map(e => e.professor_id))
+    // Professor já no pedido (em qualquer turma) não é incluído de novo; aluno idem
+    const novos = (await itensDoCadastro(cid)).filter(l =>
+      l.origem === 'aluno' ? !alunosNoPedido.has(l.aluno_id) : !professoresNoPedido.has(l.professor_id),
+    )
+    if (novos.length) {
+      await sql`
+        INSERT INTO revista_itens ${sql(novos.map(l => ({ ...l, pedido_id: pedidoId })),
+          'pedido_id', 'turma_id', 'origem', 'aluno_id', 'professor_id', 'tipo')}
+      `
+    }
+    return { success: true, incluidos: novos.length }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+// ─── Itens ───────────────────────────────────────────────────────────────────
+
+export async function salvarItem(pedidoId: string, dados: {
+  id?: string
+  turma_id: string | null
+  origem: OrigemItem
+  aluno_id?: string | null
+  professor_id?: string | null
+  nome?: string | null
+  telefone?: string | null
+  tipo: TipoRevista
+  quantidade?: number
+  pagador_id?: string | null
+}): Promise<Resultado<{ id: string }>> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    if (!ORIGENS.includes(dados.origem)) return { success: false, error: 'Origem inválida.' }
+    if (!TIPOS.includes(dados.tipo)) return { success: false, error: 'Tipo de revista inválido.' }
+    await assertTurma(dados.turma_id, cid)
+    await assertPagador(dados.pagador_id ?? null, pedidoId, dados.id)
+
+    let alunoId: string | null = null
+    let professorId: string | null = null
+    if (dados.origem === 'aluno') {
+      const [a] = dados.aluno_id ? await sql`SELECT id FROM alunos WHERE id = ${dados.aluno_id} AND congregacao_id = ${cid}` : []
+      if (!a) return { success: false, error: 'Escolha o aluno.' }
+      alunoId = a.id
+    } else if (dados.origem === 'professor') {
+      const [p] = dados.professor_id ? await sql`SELECT id FROM professores WHERE id = ${dados.professor_id} AND congregacao_id = ${cid}` : []
+      if (!p) return { success: false, error: 'Escolha o professor.' }
+      professorId = p.id
+    }
+
+    const nome = (dados.nome ?? '').trim().slice(0, 120) || null
+    if (dados.origem === 'avulso' && !nome) return { success: false, error: 'Informe o nome da pessoa.' }
+    const telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
+    const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
+    const pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
+
+    if (dados.id) {
+      const [r] = await sql`
+        UPDATE revista_itens SET turma_id = ${dados.turma_id}, origem = ${dados.origem},
+          aluno_id = ${alunoId}, professor_id = ${professorId}, nome = ${nome}, telefone = ${telefone},
+          tipo = ${dados.tipo}, quantidade = ${quantidade}, pagador_id = ${pagador}
+        WHERE id = ${dados.id} AND pedido_id = ${pedidoId}
+        RETURNING id
+      `
+      if (!r) return { success: false, error: 'Revista não encontrada.' }
+      return { success: true, id: r.id }
+    }
+    const [r] = await sql`
+      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, pagador_id)
+      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${pagador})
+      RETURNING id
+    `
+    return { success: true, id: r.id }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+/** Alterações rápidas na linha (recebido, pago, tipo, turma, quem paga). */
+export async function atualizarItem(itemId: string, patch: {
+  recebido?: boolean
+  pago?: boolean
+  tipo?: TipoRevista
+  turma_id?: string | null
+  pagador_id?: string | null
+}): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    const [item] = await sql`
+      SELECT i.id, i.pedido_id FROM revista_itens i
+      JOIN revista_pedidos p ON p.id = i.pedido_id AND p.congregacao_id = ${cid}
+      WHERE i.id = ${itemId}
+    `
+    if (!item) return { success: false, error: 'Revista não encontrada.' }
+
+    if (patch.recebido !== undefined) await sql`UPDATE revista_itens SET recebido = ${!!patch.recebido} WHERE id = ${itemId}`
+    if (patch.pago !== undefined) await sql`UPDATE revista_itens SET pago = ${!!patch.pago} WHERE id = ${itemId}`
+    if (patch.tipo !== undefined) {
+      if (!TIPOS.includes(patch.tipo)) return { success: false, error: 'Tipo de revista inválido.' }
+      await sql`UPDATE revista_itens SET tipo = ${patch.tipo} WHERE id = ${itemId}`
+    }
+    if (patch.turma_id !== undefined) {
+      await assertTurma(patch.turma_id, cid)
+      await sql`UPDATE revista_itens SET turma_id = ${patch.turma_id} WHERE id = ${itemId}`
+    }
+    if (patch.pagador_id !== undefined) {
+      await assertPagador(patch.pagador_id, item.pedido_id, itemId)
+      const pagador = patch.pagador_id === itemId ? null : patch.pagador_id
+      await sql`UPDATE revista_itens SET pagador_id = ${pagador} WHERE id = ${itemId}`
+    }
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+export async function marcarPagamento(pedidoId: string, itemIds: string[], pago: boolean): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    if (!itemIds.length) return { success: true }
+    await sql`UPDATE revista_itens SET pago = ${pago} WHERE pedido_id = ${pedidoId} AND id IN ${sql(itemIds)}`
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+export async function excluirItem(itemId: string): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await sql`
+      DELETE FROM revista_itens i USING revista_pedidos p
+      WHERE i.id = ${itemId} AND p.id = i.pedido_id AND p.congregacao_id = ${cid}
+    `
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+// ─── Categorias e resumo ─────────────────────────────────────────────────────
+
+export async function salvarCategorias(dados: {
+  categorias: { id?: string; chave: string; nome: string; faixa_idade: string | null }[]
+  /** turma_id → chave da categoria (ou null) */
+  turmas: Record<string, string | null>
+}): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    const lista = dados.categorias
+      .map((c, i) => ({ ...c, nome: c.nome.trim().slice(0, 60), faixa_idade: (c.faixa_idade ?? '').trim().slice(0, 20) || null, ordem: i }))
+      .filter(c => c.nome)
+
+    await sql.begin(async t => {
+      const tx = t as unknown as typeof sql // tipagem do postgres.js não expõe a assinatura de chamada
+      const atuais = await tx`SELECT id FROM revista_categorias WHERE congregacao_id = ${cid}`
+      const manter = new Set(lista.filter(c => c.id).map(c => c.id))
+      const remover = atuais.map(a => a.id).filter(id => !manter.has(id))
+      if (remover.length) await tx`DELETE FROM revista_categorias WHERE congregacao_id = ${cid} AND id IN ${tx(remover)}`
+
+      const idPorChave = new Map<string, string>()
+      for (const c of lista) {
+        if (c.id && atuais.some(a => a.id === c.id)) {
+          await tx`UPDATE revista_categorias SET nome = ${c.nome}, faixa_idade = ${c.faixa_idade}, ordem = ${c.ordem} WHERE id = ${c.id} AND congregacao_id = ${cid}`
+          idPorChave.set(c.chave, c.id)
+        } else {
+          const [n] = await tx`INSERT INTO revista_categorias (congregacao_id, nome, faixa_idade, ordem) VALUES (${cid}, ${c.nome}, ${c.faixa_idade}, ${c.ordem}) RETURNING id`
+          idPorChave.set(c.chave, n.id)
+        }
+      }
+      for (const [turmaId, chave] of Object.entries(dados.turmas)) {
+        const catId = chave ? idPorChave.get(chave) ?? null : null
+        await tx`UPDATE turmas SET revista_categoria_id = ${catId} WHERE id = ${turmaId} AND congregacao_id = ${cid}`
+      }
+    })
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+export async function salvarResumo(pedidoId: string, dados: {
+  ajustes: AjusteResumo[]
+  observacoes: string | null
+}): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    const cats = new Set((await sql`SELECT id FROM revista_categorias WHERE congregacao_id = ${cid}`).map(c => c.id))
+    const int = (v: unknown) => (v === null || v === undefined || v === '' ? null : Math.max(0, Math.trunc(Number(v)) || 0))
+
+    await sql.begin(async t => {
+      const tx = t as unknown as typeof sql // tipagem do postgres.js não expõe a assinatura de chamada
+      await tx`DELETE FROM revista_resumo_ajustes WHERE pedido_id = ${pedidoId}`
+      for (const a of dados.ajustes) {
+        if (!cats.has(a.categoria_id)) continue
+        const p = int(a.professor), al = int(a.aluno), l = int(a.livro_apoio)
+        if (p === null && al === null && l === null) continue
+        await tx`
+          INSERT INTO revista_resumo_ajustes (pedido_id, categoria_id, professor, aluno, livro_apoio)
+          VALUES (${pedidoId}, ${a.categoria_id}, ${p}, ${al}, ${l})
+        `
+      }
+      await tx`UPDATE revista_pedidos SET observacoes = ${(dados.observacoes ?? '').trim().slice(0, 2000) || null} WHERE id = ${pedidoId}`
+    })
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+// ─── Mensagem de cobrança ────────────────────────────────────────────────────
+
+export async function salvarConfigRevista(dados: ConfigRevista): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    const msg = (dados.mensagem_cobranca ?? '').trim()
+    if (!msg) return { success: false, error: 'A mensagem precisa ter texto.' }
+    if (msg.length > 2000) return { success: false, error: 'Mensagem muito longa (máx. 2000 caracteres).' }
+    const pix = (dados.chave_pix ?? '').trim().slice(0, 120) || null
+    await sql`
+      INSERT INTO revista_config (congregacao_id, mensagem_cobranca, chave_pix, updated_at)
+      VALUES (${cid}, ${msg}, ${pix}, NOW())
+      ON CONFLICT (congregacao_id) DO UPDATE
+        SET mensagem_cobranca = EXCLUDED.mensagem_cobranca, chave_pix = EXCLUDED.chave_pix, updated_at = NOW()
+    `
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}

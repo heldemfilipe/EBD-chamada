@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import {
   UserCircle, Shield, ShieldCheck, UserCheck, Lock, KeyRound, Loader2, Check, Pencil, Church, Layers,
-  LayoutDashboard, Users, GraduationCap, BookOpen, ClipboardCheck, CalendarDays, BarChart3, UserCog, Eye,
+  LayoutDashboard, Users, GraduationCap, BookOpen, ClipboardCheck, CalendarDays, BarChart3, BookCopy, UserCog, Eye,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { buscarMinhaConta, atualizarMeuNome, type MinhaConta } from '@/actions/minha-conta'
@@ -25,6 +25,7 @@ const MODULOS_INFO: Record<string, { label: string; icon: typeof Users }> = {
   chamada:     { label: 'Chamada',     icon: ClipboardCheck },
   escala:      { label: 'Escala',      icon: CalendarDays },
   relatorios:  { label: 'Relatórios',  icon: BarChart3 },
+  revistas:    { label: 'Revistas',    icon: BookCopy },
   usuarios:    { label: 'Usuários',    icon: UserCog },
 }
 

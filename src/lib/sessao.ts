@@ -16,7 +16,7 @@ import sql from '@/lib/db'
 //   admin da congregação → role 'admin' com congregação; tudo dentro dela
 //   colaborador          → role 'usuario'; apenas módulos/turmas concedidos
 
-export const MODULOS = ['dashboard', 'alunos', 'professores', 'turmas', 'chamada', 'escala', 'relatorios', 'usuarios'] as const
+export const MODULOS = ['dashboard', 'alunos', 'professores', 'turmas', 'chamada', 'escala', 'relatorios', 'revistas', 'usuarios'] as const
 export type Modulo = typeof MODULOS[number]
 export type Nivel = 'ver' | 'editar'
 

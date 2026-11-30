@@ -1,0 +1,146 @@
+// ─── Pedidos de revista da EBD ───────────────────────────────────────────────
+// Compartilhado entre cliente e servidor: tipos, preços e mensagem de cobrança.
+
+export type TipoRevista = 'professor' | 'aluno' | 'livro_apoio'
+export type OrigemItem = 'aluno' | 'professor' | 'avulso' | 'reserva'
+
+export const TIPOS_REVISTA: { id: TipoRevista; label: string; curto: string }[] = [
+  { id: 'professor',   label: 'Professor',      curto: 'Professor' },
+  { id: 'aluno',       label: 'Aluno',          curto: 'Aluno' },
+  { id: 'livro_apoio', label: 'Livro de apoio', curto: 'Livro apoio' },
+]
+
+export const ORIGEM_LABEL: Record<OrigemItem, string> = {
+  aluno: 'Aluno cadastrado',
+  professor: 'Professor cadastrado',
+  avulso: 'Pessoa avulsa',
+  reserva: 'Reserva',
+}
+
+export interface Precos {
+  professor: number
+  aluno: number
+  livro_apoio: number
+}
+
+export const PRECOS_PADRAO: Precos = { professor: 15, aluno: 12, livro_apoio: 20 }
+
+export interface Pedido {
+  id: string
+  ano: number
+  trimestre: number
+  precos: Precos
+  observacoes: string | null
+}
+
+export interface ItemRevista {
+  id: string
+  turma_id: string | null
+  origem: OrigemItem
+  aluno_id: string | null
+  professor_id: string | null
+  nome: string | null
+  /** Telefone do item (avulso) ou do cadastro (aluno/professor) */
+  telefone: string | null
+  data_nascimento: string | null
+  tipo: TipoRevista
+  quantidade: number
+  recebido: boolean
+  pago: boolean
+  pagador_id: string | null
+}
+
+export interface Categoria {
+  id: string
+  nome: string
+  faixa_idade: string | null
+  ordem: number
+}
+
+export interface TurmaRevista {
+  id: string
+  nome: string
+  cor: string | null
+  idade_min: number | null
+  idade_max: number | null
+  revista_categoria_id: string | null
+}
+
+export interface AjusteResumo {
+  categoria_id: string
+  professor: number | null
+  aluno: number | null
+  livro_apoio: number | null
+}
+
+export interface ConfigRevista {
+  mensagem_cobranca: string
+  chave_pix: string | null
+}
+
+/** Categorias da CPAD sugeridas ao configurar pela primeira vez */
+export const CATEGORIAS_SUGERIDAS: { nome: string; faixa_idade: string | null }[] = [
+  { nome: 'Adultos', faixa_idade: null },
+  { nome: 'Jovens', faixa_idade: null },
+  { nome: 'Adolescentes', faixa_idade: '13-14' },
+  { nome: 'Pré-adolescentes', faixa_idade: '11-12' },
+  { nome: 'Juniores', faixa_idade: '9-10' },
+  { nome: 'Primários', faixa_idade: '7-8' },
+  { nome: 'Jardim de Infância', faixa_idade: '4-6' },
+  { nome: 'Maternal', faixa_idade: '2-3' },
+]
+
+export const MENSAGEM_COBRANCA_PADRAO = `Paz do Senhor, {primeiro_nome}! Tudo bem?
+
+Passando para lembrar do pagamento da revista da EBD do {trimestre}:
+{itens}
+
+Total: *{total}*
+{pix}
+Deus abençoe!`
+
+export const VARIAVEIS_COBRANCA: { chave: string; descricao: string }[] = [
+  { chave: '{primeiro_nome}', descricao: 'Primeiro nome de quem paga' },
+  { chave: '{nome}',          descricao: 'Nome completo de quem paga' },
+  { chave: '{itens}',         descricao: 'Lista das revistas em aberto, com o valor de cada uma' },
+  { chave: '{total}',         descricao: 'Valor total em aberto' },
+  { chave: '{trimestre}',     descricao: 'Trimestre do pedido (ex.: 1º trimestre de 2027)' },
+  { chave: '{pix}',           descricao: 'Linha com a chave PIX (fica vazia se não houver)' },
+]
+
+export function precoDoItem(item: Pick<ItemRevista, 'tipo' | 'quantidade'>, precos: Precos): number {
+  return (precos[item.tipo] ?? 0) * item.quantidade
+}
+
+export const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+export const nomeTrimestre = (ano: number, trimestre: number) => `${trimestre}º trimestre de ${ano}`
+
+export function nomeDoItem(item: Pick<ItemRevista, 'nome' | 'origem' | 'quantidade'>): string {
+  if (item.nome?.trim()) return item.nome.trim()
+  if (item.origem === 'reserva') return item.quantidade > 1 ? `Reserva (${item.quantidade})` : 'Reserva'
+  return 'Sem nome'
+}
+
+/** Trimestre seguinte ao de hoje (o foco do pedido) */
+export function proximoTrimestre(hoje = new Date()): { ano: number; trimestre: number } {
+  const t = Math.floor(hoje.getMonth() / 3) + 1
+  return t === 4 ? { ano: hoje.getFullYear() + 1, trimestre: 1 } : { ano: hoje.getFullYear(), trimestre: t + 1 }
+}
+
+export function montarMensagemCobranca(
+  template: string,
+  v: { nome: string; itens: { descricao: string; valor: number }[]; total: number; ano: number; trimestre: number; chavePix: string | null },
+): string {
+  const itens = v.itens.map(i => `• ${i.descricao}: ${moeda(i.valor)}`).join('\n')
+  const pix = v.chavePix?.trim() ? `Chave PIX: ${v.chavePix.trim()}\n` : ''
+  return template
+    .replace(/\{primeiro_nome\}/gi, v.nome.trim().split(/\s+/)[0] ?? '')
+    .replace(/\{nome\}/gi, v.nome.trim())
+    .replace(/\{itens\}/gi, itens)
+    .replace(/\{total\}/gi, moeda(v.total))
+    .replace(/\{trimestre\}/gi, nomeTrimestre(v.ano, v.trimestre))
+    .replace(/\{pix\}\n?/gi, pix)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

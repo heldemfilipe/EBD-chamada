@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, ClipboardCheck, CalendarDays,
-  BarChart3, UserCog, UserCircle, Rocket, Repeat, type LucideIcon,
+  BarChart3, UserCog, UserCircle, Rocket, Repeat, BookCopy, type LucideIcon,
 } from 'lucide-react'
 
 // Texto entre **asteriscos duplos** é exibido em negrito.
@@ -69,7 +69,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
           { tipo: 'p', texto: 'Do lado esquerdo fica o menu com os módulos que você tem permissão para usar. No celular, o menu fica escondido: toque no botão com **três linhas** no canto superior esquerdo para abrir.' },
           { tipo: 'lista', itens: [
             '**Congregação:** no topo aparece a congregação em que você está trabalhando.',
-            '**Módulos:** Dashboard, Alunos, Professores, Turmas, Chamada, Escala e Relatórios. Só aparecem os que foram liberados para você.',
+            '**Módulos:** Dashboard, Alunos, Professores, Turmas, Chamada, Escala, Relatórios e Revistas. Só aparecem os que foram liberados para você.',
             '**Administração:** Congregações e Usuários, visíveis apenas para quem administra.',
             '**Seu nome:** no rodapé; clicando nele você abre a tela Minha Conta.',
             '**Tema claro/escuro:** o botão ao lado do seu nome alterna as cores da tela.',
@@ -402,6 +402,72 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     ],
   },
   {
+    id: 'revistas',
+    titulo: 'Revistas',
+    icone: BookCopy,
+    href: '/revistas',
+    rotas: ['/revistas'],
+    modulo: 'revistas',
+    resumo: 'Pedido das revistas do trimestre, entrega, pagamento, cobrança pelo WhatsApp e resumo para enviar o pedido.',
+    acesso: 'Quem tem o módulo Revistas liberado. Criar e alterar exige nível Editar.',
+    topicos: [
+      {
+        titulo: 'Criar o pedido do trimestre',
+        exigeEditar: true,
+        blocos: [
+          { tipo: 'passos', itens: [
+            'Clique em **Novo pedido** e confira o ano e o trimestre (o sistema já sugere o próximo).',
+            'Escolha como começar: **Copiar um pedido anterior** (mantém avulsos, reservas e quem paga), **A partir do cadastro atual** (alunos ativos e professores de cada turma) ou **Começar vazio**.',
+            'Clique em **Criar pedido**.',
+          ] },
+          { tipo: 'atencao', texto: 'A lista do pedido é separada do cadastro. Mudar alguém de turma ou remover uma revista aqui **não altera** a turma do aluno nem a chamada.' },
+        ],
+      },
+      {
+        titulo: 'Aba Lista',
+        blocos: [
+          { tipo: 'p', texto: 'Mostra as revistas separadas por turma, como na planilha: **Nome**, **Tipo** (Professor, Aluno ou Livro de apoio), **Recebido** e **Pago**.' },
+          { tipo: 'lista', itens: [
+            'O aviso ⚠ com a idade aparece quando a pessoa está fora da faixa etária da turma: use **Editar** para trocar a turma da revista.',
+            '**Adicionar** inclui uma **pessoa avulsa** (quem não frequenta a EBD mas quer a revista), uma **reserva** (revistas a mais para alunos novos) ou alguém do cadastro.',
+            '**Incluir novos do cadastro** traz os alunos e professores cadastrados depois que o pedido foi criado.',
+            'Em **Editar** você escolhe **Quem paga**: por exemplo, as revistas da esposa e das filhas no nome do marido.',
+          ] },
+        ],
+      },
+      {
+        titulo: 'Aba Pagamentos e cobrança',
+        blocos: [
+          { tipo: 'p', texto: 'Junta as revistas por quem paga, com o total, o que já foi pago e o que está **em aberto**. O filtro **Em aberto** mostra só quem ainda deve.' },
+          { tipo: 'passos', itens: [
+            'Clique em **Cobrar no WhatsApp** na pessoa.',
+            'Confira a mensagem (já vem com as revistas e o valor) e clique em **Abrir no WhatsApp**.',
+            'Quando a pessoa pagar, clique em **Marcar tudo como pago** ou marque revista por revista.',
+          ] },
+          { tipo: 'dica', texto: 'Em **Mensagem de cobrança** você muda o texto padrão e cadastra a **chave PIX**, que entra sozinha na mensagem.' },
+        ],
+      },
+      {
+        titulo: 'Preços',
+        exigeEditar: true,
+        blocos: [
+          { tipo: 'p', texto: 'Em **Preços** você define o valor da revista de Professor, de Aluno e do Livro de apoio. Cada pedido guarda os seus preços, e o pedido seguinte já começa com os últimos valores usados.' },
+        ],
+      },
+      {
+        titulo: 'Resumo do pedido',
+        blocos: [
+          { tipo: 'p', texto: 'Soma as revistas por categoria (Adultos, Jovens, Juniores...), igual à tabela enviada no pedido. Em **Categorias** você cadastra as categorias e diz em qual delas cada turma entra.' },
+          { tipo: 'lista', itens: [
+            'Para pedir a mais ou a menos, digite o número na célula. O valor calculado continua aparecendo ao lado; clique nele para voltar ao calculado.',
+            'Escreva as **Observações** e clique em **Salvar resumo**.',
+            '**Copiar texto** gera a mensagem para mandar pelo WhatsApp; **Copiar para planilha** cola a tabela direto no Excel ou Google Planilhas.',
+          ] },
+        ],
+      },
+    ],
+  },
+  {
     id: 'minha-conta',
     titulo: 'Minha Conta',
     icone: UserCircle,
@@ -482,6 +548,8 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
             ['Depois do domingo', 'Conferir se todas as turmas estão com chamada Feita', 'Chamada'],
             ['Mensalmente', 'Ver alunos em risco e pendências de cadastro', 'Dashboard / Alunos'],
             ['Fim do trimestre', 'Exportar o relatório do período', 'Relatórios'],
+            ['Antes do novo trimestre', 'Criar o pedido de revistas, ajustar a lista e enviar o resumo', 'Revistas'],
+            ['Quando as revistas chegam', 'Marcar quem recebeu e cobrar quem ainda não pagou', 'Revistas'],
           ] },
           { tipo: 'dica', texto: 'Novo aluno ou visitante que passou a frequentar? Cadastre (ou converta o visitante) antes da próxima chamada, para que ele já apareça na lista.' },
         ],
