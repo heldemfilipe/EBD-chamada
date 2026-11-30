@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/lib/utils'
-import { SECOES_AJUDA, type Bloco, type SecaoAjuda } from './_conteudo'
+import { SECOES_AJUDA, type Bloco, type SecaoAjuda } from '@/lib/ajuda'
 
 /** Renderiza **negrito** dentro do texto */
 function Texto({ texto }: { texto: string }) {
@@ -130,14 +130,19 @@ export default function AjudaPage() {
   const termo = normalizar(busca.trim())
   const visiveis = termo ? secoes.filter(s => normalizar(textoDaSecao(s)).includes(termo)) : secoes
 
-  // Abre a seção indicada no endereço (ex.: /ajuda#chamada)
+  // Abre a seção indicada no endereço (ex.: /ajuda#chamada) — usado pelo botão "?" das telas
   useEffect(() => {
-    const id = window.location.hash.slice(1)
-    if (id) {
-      setAbertas(new Set([id]))
+    if (loading) return
+    const abrirHash = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1))
+      if (!id) return
+      setAbertas(prev => new Set(prev).add(id))
       setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     }
-  }, [])
+    abrirHash()
+    window.addEventListener('hashchange', abrirHash)
+    return () => window.removeEventListener('hashchange', abrirHash)
+  }, [loading])
 
   const alternar = (id: string) => {
     setAbertas(prev => {

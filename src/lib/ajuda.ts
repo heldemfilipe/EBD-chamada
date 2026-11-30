@@ -29,6 +29,8 @@ export interface SecaoAjuda {
   acesso: string
   /** Rota da tela, para o botão "Abrir tela" */
   href?: string
+  /** Rotas que abrem esta seção pelo botão "?" flutuante */
+  rotas?: string[]
   /** Módulo exigido (undefined = todos veem) */
   modulo?: string
   /** Visível só para quem administra */
@@ -71,7 +73,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
             '**Administração:** Congregações e Usuários, visíveis apenas para quem administra.',
             '**Seu nome:** no rodapé; clicando nele você abre a tela Minha Conta.',
             '**Tema claro/escuro:** o botão ao lado do seu nome alterna as cores da tela.',
-            '**Ajuda:** abre este guia.',
+            '**Ajuda:** abre este guia. Em qualquer tela, o botão redondo **?** no canto inferior direito abre a ajuda já no assunto daquela tela.',
             '**Sair:** encerra sua sessão.',
           ] },
         ],
@@ -94,6 +96,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Dashboard',
     icone: LayoutDashboard,
     href: '/dashboard',
+    rotas: ['/dashboard'],
     modulo: 'dashboard',
     resumo: 'A tela inicial: um resumo de como a EBD está indo.',
     acesso: 'Todos que têm o módulo Dashboard liberado.',
@@ -125,6 +128,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Turmas',
     icone: BookOpen,
     href: '/turmas',
+    rotas: ['/turmas'],
     modulo: 'turmas',
     resumo: 'A base do sistema: cada aluno pertence a uma turma. Cadastre as turmas antes dos alunos.',
     acesso: 'Quem tem o módulo Turmas liberado. Criar, editar e excluir exige nível Editar.',
@@ -155,6 +159,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Alunos',
     icone: Users,
     href: '/alunos',
+    rotas: ['/alunos'],
     modulo: 'alunos',
     resumo: 'Cadastro, busca, histórico de presença e pendências dos alunos.',
     acesso: 'Quem tem o módulo Alunos liberado. Cadastrar e editar exige nível Editar.',
@@ -205,6 +210,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Professores',
     icone: GraduationCap,
     href: '/professores',
+    rotas: ['/professores'],
     modulo: 'professores',
     resumo: 'Cadastro dos professores e das turmas em que cada um pode dar aula.',
     acesso: 'Quem tem o módulo Professores liberado. Cadastrar e editar exige nível Editar.',
@@ -237,6 +243,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Chamada',
     icone: ClipboardCheck,
     href: '/chamada',
+    rotas: ['/chamada'],
     modulo: 'chamada',
     resumo: 'Registro de presença, Bíblias, revistas, visitantes e oferta de cada domingo.',
     acesso: 'Quem tem o módulo Chamada liberado. Colaboradores veem apenas as turmas permitidas para eles.',
@@ -278,6 +285,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Escala de Professores',
     icone: CalendarDays,
     href: '/escala',
+    rotas: ['/escala'],
     modulo: 'escala',
     resumo: 'Qual professor dá cada aula em cada turma ao longo do trimestre, com lembrete pelo WhatsApp.',
     acesso: 'Quem tem o módulo Escala liberado. Com nível Visualizar, só é possível consultar.',
@@ -347,6 +355,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Relatórios',
     icone: BarChart3,
     href: '/relatorios',
+    rotas: ['/relatorios'],
     modulo: 'relatorios',
     resumo: 'Presença por período e por turma, com exportação para PDF, Excel ou CSV.',
     acesso: 'Quem tem o módulo Relatórios liberado.',
@@ -397,6 +406,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Minha Conta',
     icone: UserCircle,
     href: '/minha-conta',
+    rotas: ['/minha-conta'],
     resumo: 'Seus dados, seus acessos e a troca de senha.',
     acesso: 'Todos os usuários.',
     topicos: [
@@ -419,6 +429,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     titulo: 'Administração',
     icone: UserCog,
     href: '/usuarios',
+    rotas: ['/usuarios', '/congregacoes'],
     somenteAdmin: true,
     resumo: 'Usuários, perfis de acesso e congregações.',
     acesso: 'Administradores e quem tem permissão de gerenciar usuários.',
@@ -478,3 +489,16 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
     ],
   },
 ]
+
+/** Encontra a seção de ajuda da tela atual (para o botão "?" flutuante). */
+export function secaoDaRota(pathname: string): string | null {
+  let melhor: { id: string; len: number } | null = null
+  for (const s of SECOES_AJUDA) {
+    for (const r of s.rotas ?? []) {
+      if ((pathname === r || pathname.startsWith(r + '/')) && (!melhor || r.length > melhor.len)) {
+        melhor = { id: s.id, len: r.length }
+      }
+    }
+  }
+  return melhor?.id ?? null
+}
