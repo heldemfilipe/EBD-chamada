@@ -402,10 +402,11 @@ export async function atualizarItem(itemId: string, patch: {
 
     if (patch.recebido !== undefined) await sql`UPDATE revista_itens SET recebido = ${!!patch.recebido} WHERE id = ${itemId}`
     if (patch.pago !== undefined) await sql`UPDATE revista_itens SET pago = ${!!patch.pago} WHERE id = ${itemId}`
-    if (patch.livro_apoio !== undefined) await sql`UPDATE revista_itens SET livro_apoio = ${!!patch.livro_apoio} WHERE id = ${itemId}`
+    if (patch.livro_apoio !== undefined) await sql`UPDATE revista_itens SET livro_apoio = (${!!patch.livro_apoio}::boolean AND tipo <> 'livro_apoio') WHERE id = ${itemId}`
     if (patch.tipo !== undefined) {
       if (!TIPOS.includes(patch.tipo)) return { success: false, error: 'Tipo de revista inválido.' }
-      await sql`UPDATE revista_itens SET tipo = ${patch.tipo} WHERE id = ${itemId}`
+      // "Só livro de apoio" não leva livro extra: limpa a marcação para não voltar sozinha depois
+      await sql`UPDATE revista_itens SET tipo = ${patch.tipo}, livro_apoio = CASE WHEN ${patch.tipo}::text = 'livro_apoio' THEN false ELSE livro_apoio END WHERE id = ${itemId}`
     }
     if (patch.turma_id !== undefined) {
       await assertTurma(patch.turma_id, cid)

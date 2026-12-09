@@ -147,13 +147,15 @@ export function nomeDoItem(item: Pick<ItemRevista, 'nome' | 'origem' | 'quantida
 
 /** Trimestre de hoje */
 export function trimestreAtual(hoje = new Date()): { ano: number; trimestre: number } {
-  return { ano: hoje.getFullYear(), trimestre: Math.floor(hoje.getMonth() / 3) + 1 }
+  // Pelo horário de Brasília: o servidor roda em UTC e erraria a virada do trimestre à noite
+  const [ano, mes] = hoje.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).split('-').map(Number)
+  return { ano, trimestre: Math.floor((mes - 1) / 3) + 1 }
 }
 
 /** Trimestre seguinte ao de hoje */
 export function proximoTrimestre(hoje = new Date()): { ano: number; trimestre: number } {
-  const t = Math.floor(hoje.getMonth() / 3) + 1
-  return t === 4 ? { ano: hoje.getFullYear() + 1, trimestre: 1 } : { ano: hoje.getFullYear(), trimestre: t + 1 }
+  const { ano, trimestre: t } = trimestreAtual(hoje)
+  return t === 4 ? { ano: ano + 1, trimestre: 1 } : { ano, trimestre: t + 1 }
 }
 
 export function montarMensagemCobranca(

@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS revista_itens (
   aluno_id      UUID REFERENCES alunos(id) ON DELETE SET NULL,
   professor_id  UUID REFERENCES professores(id) ON DELETE SET NULL,
   nome          TEXT,                         -- reserva pode ficar sem nome
-  telefone      TEXT,                         -- usado para pessoa avulsa
+  telefone      TEXT,                         -- da pessoa avulsa, ou só para a cobrança (aluno/professor)
   tipo          TEXT NOT NULL DEFAULT 'aluno' CHECK (tipo IN ('professor','aluno','livro_apoio')),
   quantidade    INT  NOT NULL DEFAULT 1 CHECK (quantidade > 0),
   livro_apoio   BOOLEAN NOT NULL DEFAULT FALSE,             -- leva também o livro de apoio

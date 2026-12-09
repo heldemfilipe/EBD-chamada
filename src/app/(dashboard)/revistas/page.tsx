@@ -63,7 +63,8 @@ export default function RevistasPage() {
 
   // Alteração rápida com atualização otimista
   async function atualizar(item: ItemRevista, patch: Patch) {
-    setDados(d => d && { ...d, itens: d.itens.map(i => (i.id === item.id ? { ...i, ...patch } : i)) })
+    const local = patch.tipo === 'livro_apoio' ? { ...patch, livro_apoio: false } : patch
+    setDados(d => d && { ...d, itens: d.itens.map(i => (i.id === item.id ? { ...i, ...local } : i)) })
     const res = await atualizarItem(item.id, patch)
     if (!res.success) { toast(res.error, 'error'); recarregar() }
   }
@@ -138,6 +139,8 @@ export default function RevistasPage() {
     }
     return s
   }, [dados])
+
+  const pagosPorExcluido = excluindoItem ? (dados?.itens.filter(i => i.pagador_id === excluindoItem.id).length ?? 0) : 0
 
   if (erro) {
     return (
@@ -302,7 +305,14 @@ export default function RevistasPage() {
         open={!!excluindoItem}
         onOpenChange={v => { if (!v) setExcluindoItem(null) }}
         title="Remover revista"
-        description={<>Remover <strong>{excluindoItem ? nomeDoItem(excluindoItem) : ''}</strong> deste pedido? O cadastro e a chamada não mudam.</>}
+        description={<>
+          Remover <strong>{excluindoItem ? nomeDoItem(excluindoItem) : ''}</strong> deste pedido? O cadastro e a chamada não mudam.
+          {pagosPorExcluido > 0 && (
+            <span className="block mt-2 text-amber-600 dark:text-amber-400">
+              Esta pessoa paga {pagosPorExcluido} outra{pagosPorExcluido > 1 ? 's' : ''} revista{pagosPorExcluido > 1 ? 's' : ''}: elas passam a ser cobradas de cada pessoa.
+            </span>
+          )}
+        </>}
         onConfirm={confirmarExcluirItem}
         confirmLabel="Remover"
       />
