@@ -50,6 +50,15 @@ export interface ItemRevista {
   recebido: boolean
   pago: boolean
   pagador_id: string | null
+  /** Quem paga é alguém fora da EBD (tabela revista_pagadores) */
+  pagador_externo_id: string | null
+}
+
+/** Pagador fora da EBD: só nome e telefone, para a cobrança */
+export interface PagadorExterno {
+  id: string
+  nome: string
+  telefone: string | null
 }
 
 export interface Categoria {

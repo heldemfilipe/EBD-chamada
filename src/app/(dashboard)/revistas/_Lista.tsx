@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AlertTriangle, Archive, ChevronDown, ChevronsDownUp, ChevronsUpDown, Edit, Plus, Trash2, UserPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { TIPOS_REVISTA, nomeDoItem, temLivroExtra, type ItemRevista, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
+import { TIPOS_REVISTA, nomeDoItem, temLivroExtra, type ItemRevista, type PagadorExterno, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
 import { SEM_TURMA, foraDaFaixa } from './_tipos'
 
 const COR_TIPO: Record<TipoRevista, string> = {
@@ -18,8 +18,9 @@ const COR_TIPO: Record<TipoRevista, string> = {
 
 type Patch = Partial<Pick<ItemRevista, 'recebido' | 'pago' | 'tipo' | 'livro_apoio'>>
 
-export function ListaRevistas({ itens, turmas, podeEditar, filtrando, onAtualizar, onEditar, onNovo, onExcluir }: {
+export function ListaRevistas({ itens, turmas, externos, podeEditar, filtrando, onAtualizar, onEditar, onNovo, onExcluir }: {
   itens: ItemRevista[]
+  externos: PagadorExterno[]
   turmas: TurmaRevista[]
   podeEditar: boolean
   /** Com busca/filtro ativo, turmas sem resultado ficam ocultas */
@@ -31,6 +32,7 @@ export function ListaRevistas({ itens, turmas, podeEditar, filtrando, onAtualiza
 }) {
   const [recolhidas, setRecolhidas] = useState<Set<string>>(new Set())
   const porId = new Map(itens.map(i => [i.id, i]))
+  const externoPorId = new Map(externos.map(e => [e.id, e]))
   const turmaPorId = new Map(turmas.map(t => [t.id, t]))
 
   const grupos: { id: string; turma: TurmaRevista | null; itens: ItemRevista[] }[] = turmas
@@ -112,7 +114,9 @@ export function ListaRevistas({ itens, turmas, podeEditar, filtrando, onAtualiza
                     </thead>
                     <tbody>
                       {g.itens.map(item => {
-                        const pagador = item.pagador_id ? porId.get(item.pagador_id) : null
+                        const pagadorItem = item.pagador_id ? porId.get(item.pagador_id) : null
+                        const pagadorExt = item.pagador_externo_id ? externoPorId.get(item.pagador_externo_id) : null
+                        const pagador = pagadorExt?.nome ?? (pagadorItem ? nomeDoItem(pagadorItem) : null)
                         const idadeFora = foraDaFaixa(item, g.turma ?? undefined)
                         const reserva = item.origem === 'reserva'
                         return (
@@ -128,7 +132,7 @@ export function ListaRevistas({ itens, turmas, podeEditar, filtrando, onAtualiza
                                   </span>
                                 )}
                               </div>
-                              {pagador && <p className="text-[10px] text-muted-foreground truncate -mt-0.5">pago por {nomeDoItem(pagador)}</p>}
+                              {pagador && <p className="text-[10px] text-muted-foreground truncate -mt-0.5">pago por {pagador}</p>}
                             </td>
                             <td className="px-1 py-0.5">
                               {podeEditar ? (

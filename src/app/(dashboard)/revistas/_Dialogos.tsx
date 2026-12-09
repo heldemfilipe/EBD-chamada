@@ -10,18 +10,18 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ArrowDown, ArrowUp, Loader2, MessageCircle, Plus, Send, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Loader2, MessageCircle, Plus, Send, Trash2, UserRound, X } from 'lucide-react'
 import {
   criarPedido, salvarCategorias, salvarConfigRevista, salvarItem, salvarPrecos,
 } from '@/actions/revistas'
 import {
   CATEGORIAS_SUGERIDAS, MENSAGEM_COBRANCA_PADRAO, ORIGEM_LABEL, TIPOS_REVISTA, VARIAVEIS_COBRANCA,
   montarMensagemCobranca, nomeDoItem, nomeTrimestre, proximoTrimestre,
-  type ConfigRevista, type ItemRevista, type OrigemItem, type Pedido, type Precos, type TipoRevista,
+  type ConfigRevista, type ItemRevista, type OrigemItem, type PagadorExterno, type Pedido, type Precos, type TipoRevista,
 } from '@/lib/revistas'
 import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { toast } from '@/lib/toast'
-import { PROPRIA_PESSOA, SEM_TURMA, type DadosRevistas } from './_tipos'
+import { SEM_TURMA, type DadosRevistas } from './_tipos'
 
 function Rodape({ salvando, onCancelar, onSalvar, rotulo = 'Salvar', desabilitado }: {
   salvando: boolean; onCancelar: () => void; onSalvar: () => void; rotulo?: string; desabilitado?: boolean
@@ -188,6 +188,116 @@ export function PrecosDialog({ open, onClose, pedido, onSalvo }: {
   )
 }
 
+// ─── Quem paga (busca + pagador fora da EBD) ─────────────────────────────────
+type EscolhaPagador =
+  | { tipo: 'propria' }
+  | { tipo: 'item'; id: string }
+  | { tipo: 'externo'; id: string | null; nome: string; telefone: string }
+
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+function PagadorPicker({ valor, onChange, pessoas, externos, turmaNome }: {
+  valor: EscolhaPagador
+  onChange: (v: EscolhaPagador) => void
+  pessoas: ItemRevista[]
+  externos: PagadorExterno[]
+  turmaNome: Map<string, string>
+}) {
+  const [busca, setBusca] = useState('')
+  const [aberto, setAberto] = useState(false)
+
+  const rotulo =
+    valor.tipo === 'propria' ? 'A própria pessoa'
+    : valor.tipo === 'item' ? nomeDoItem(pessoas.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1 })
+    : valor.nome
+
+  const termo = semAcento(busca.trim())
+  const filtra = (nome: string) => !termo || semAcento(nome).includes(termo)
+  const listaPessoas = pessoas.filter(p => filtra(nomeDoItem(p))).slice(0, 30)
+  const listaExternos = externos.filter(e => filtra(e.nome)).slice(0, 30)
+  const existeIgual = [...pessoas.map(p => nomeDoItem(p)), ...externos.map(e => e.nome)].some(n => semAcento(n) === termo)
+
+  const escolher = (v: EscolhaPagador) => { onChange(v); setAberto(false); setBusca('') }
+
+  if (valor.tipo === 'externo') {
+    return (
+      <div className="rounded-lg border p-3 space-y-2 bg-muted/30">
+        <div className="flex items-center gap-2">
+          <UserRound className="h-4 w-4 text-sky-600" />
+          <p className="text-xs font-medium flex-1">{valor.id ? 'Pagador fora da EBD' : 'Novo pagador fora da EBD'}</p>
+          <button type="button" title="Trocar quem paga" onClick={() => onChange({ tipo: 'propria' })}
+            className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <Input value={valor.nome} placeholder="Nome" onChange={e => onChange({ ...valor, nome: e.target.value })} />
+        <Input value={valor.telefone} placeholder="Telefone (WhatsApp)" onChange={e => onChange({ ...valor, telefone: e.target.value })} />
+        <p className="text-[11px] text-muted-foreground">Só para a cobrança: não entra na lista da EBD, na chamada nem nas revistas.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative">
+      <Input
+        value={aberto ? busca : rotulo}
+        placeholder="Digite o nome de quem paga"
+        onFocus={() => { setAberto(true); setBusca('') }}
+        onBlur={() => setTimeout(() => setAberto(false), 150)}
+        onChange={e => { setBusca(e.target.value); setAberto(true) }}
+      />
+      {aberto && (
+        <div className="mt-1 w-full max-h-60 overflow-y-auto rounded-md border bg-popover shadow-md py-1 text-sm">
+          <OpcaoPagador ativo={valor.tipo === 'propria'} onSelect={() => escolher({ tipo: 'propria' })}>
+            A própria pessoa
+          </OpcaoPagador>
+          {listaPessoas.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Na lista de revistas</p>}
+          {listaPessoas.map(p => (
+            <OpcaoPagador key={p.id} ativo={valor.tipo === 'item' && valor.id === p.id} onSelect={() => escolher({ tipo: 'item', id: p.id })}>
+              {nomeDoItem(p)}
+              {p.turma_id && turmaNome.get(p.turma_id) && <span className="text-xs text-muted-foreground"> · {turmaNome.get(p.turma_id)}</span>}
+            </OpcaoPagador>
+          ))}
+          {listaExternos.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Fora da EBD</p>}
+          {listaExternos.map(e => (
+            <OpcaoPagador key={e.id} onSelect={() => escolher({ tipo: 'externo', id: e.id, nome: e.nome, telefone: e.telefone ?? '' })}>
+              {e.nome}{e.telefone && <span className="text-xs text-muted-foreground"> · {e.telefone}</span>}
+            </OpcaoPagador>
+          ))}
+          {busca.trim() && !existeIgual && (
+            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: busca.trim(), telefone: '' })}>
+              <span className="inline-flex items-center gap-1.5 text-primary">
+                <Plus className="h-3.5 w-3.5" />Cadastrar &quot;{busca.trim()}&quot; (fora da EBD)
+              </span>
+            </OpcaoPagador>
+          )}
+          {!busca.trim() && (
+            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: '', telefone: '' })}>
+              <span className="inline-flex items-center gap-1.5 text-primary">
+                <Plus className="h-3.5 w-3.5" />Cadastrar pagador fora da EBD
+              </span>
+            </OpcaoPagador>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function OpcaoPagador({ ativo, onSelect, children }: { ativo?: boolean; onSelect: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      // onMouseDown evita que o blur do campo feche a lista antes do clique
+      onMouseDown={e => { e.preventDefault(); onSelect() }}
+      className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-accent"
+    >
+      <span className="w-4 flex-shrink-0">{ativo && <Check className="h-3.5 w-3.5" />}</span>
+      <span className="flex-1 min-w-0 truncate">{children}</span>
+    </button>
+  )
+}
+
 // ─── Adicionar / editar revista ──────────────────────────────────────────────
 export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados, onSalvo }: {
   open: boolean
@@ -207,7 +317,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const [tipo, setTipo] = useState<TipoRevista>('aluno')
   const [quantidade, setQuantidade] = useState('1')
   const [livro, setLivro] = useState(false)
-  const [pagador, setPagador] = useState(PROPRIA_PESSOA)
+  const [pagador, setPagador] = useState<EscolhaPagador>({ tipo: 'propria' })
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
@@ -222,8 +332,13 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
     setLivro(item?.livro_apoio ?? false)
-    setPagador(item?.pagador_id ?? PROPRIA_PESSOA)
-  }, [open, item, turmaInicial])
+    const ext = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
+    setPagador(
+      ext ? { tipo: 'externo', id: ext.id, nome: ext.nome, telefone: ext.telefone ?? '' }
+        : item?.pagador_id ? { tipo: 'item', id: item.pagador_id }
+        : { tipo: 'propria' },
+    )
+  }, [open, item, turmaInicial, dados.pagadoresExternos])
 
   // Ao escolher alguém do cadastro, sugere a turma e o tipo
   function escolherAluno(id: string) {
@@ -237,7 +352,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     else if (tipo === 'professor') setTipo('aluno')
   }
 
-  const pagadores = dados.itens.filter(i => i.id !== item?.id && i.origem !== 'reserva' && !i.pagador_id)
+  const pagadores = dados.itens.filter(i => i.id !== item?.id && i.origem !== 'reserva' && !i.pagador_id && !i.pagador_externo_id)
 
   async function salvar() {
     setSalvando(true)
@@ -252,7 +367,10 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       tipo,
       quantidade: origem === 'reserva' ? Number(quantidade) : 1,
       livro_apoio: tipo !== 'livro_apoio' && livro,
-      pagador_id: origem === 'reserva' || pagador === PROPRIA_PESSOA ? null : pagador,
+      pagador_id: origem !== 'reserva' && pagador.tipo === 'item' ? pagador.id : null,
+      pagador_externo: origem !== 'reserva' && pagador.tipo === 'externo'
+        ? { id: pagador.id, nome: pagador.nome, telefone: pagador.telefone }
+        : null,
     })
     setSalvando(false)
     if (!res.success) { toast(res.error, 'error'); return }
@@ -261,7 +379,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     onClose()
   }
 
-  const invalido = (origem === 'aluno' && !alunoId) || (origem === 'professor' && !professorId) || (origem === 'avulso' && !nome.trim())
+  const invalido = (origem !== 'reserva' && pagador.tipo === 'externo' && !pagador.nome.trim()) || (origem === 'aluno' && !alunoId) || (origem === 'professor' && !professorId) || (origem === 'avulso' && !nome.trim())
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose() }}>
@@ -355,14 +473,18 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
           ) : (
             <div className="space-y-1.5">
               <Label>Quem paga</Label>
-              <Select value={pagador} onValueChange={setPagador}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={PROPRIA_PESSOA}>A própria pessoa</SelectItem>
-                  {pagadores.map(p => <SelectItem key={p.id} value={p.id}>{nomeDoItem(p)}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">Ex.: a revista da esposa e das filhas pode ficar no nome do marido.</p>
+              <PagadorPicker
+                valor={pagador}
+                onChange={setPagador}
+                pessoas={pagadores}
+                externos={dados.pagadoresExternos}
+                turmaNome={new Map(dados.turmas.map(t => [t.id, t.nome]))}
+              />
+              {pagador.tipo !== 'externo' && (
+                <p className="text-xs text-muted-foreground">
+                  Digite o nome. Se quem paga não está na EBD (ex.: o pai de uma aluna), cadastre só para a cobrança.
+                </p>
+              )}
             </div>
           )}
         </div>

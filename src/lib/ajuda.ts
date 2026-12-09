@@ -432,7 +432,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
             'O aviso ⚠ com a idade aparece quando um aluno está fora da faixa etária da turma: use **Editar** para trocar a turma da revista.',
             '**Adicionar** inclui uma **pessoa avulsa** (quem não frequenta a EBD mas quer a revista), uma **reserva** (revistas a mais para alunos novos) ou alguém do cadastro.',
             '**Incluir novos do cadastro** traz os alunos e professores cadastrados depois que o pedido foi criado.',
-            'Em **Editar** você escolhe **Quem paga**: por exemplo, as revistas da esposa e das filhas no nome do marido.',
+            'Em **Editar**, no campo **Quem paga**, digite o nome: por exemplo, as revistas da esposa e das filhas no nome do marido. Se quem paga não está na EBD (ex.: o pai de uma aluna), use **Cadastrar ... (fora da EBD)** e informe nome e telefone: a pessoa fica só para a cobrança, sem entrar na lista nem na chamada.',
           ] },
         ],
       },

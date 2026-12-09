@@ -5,7 +5,7 @@ import { exigirModulo } from '@/lib/sessao'
 import {
   MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre,
   type AjusteResumo, type Categoria, type ConfigRevista, type ItemRevista, type OrigemItem,
-  type Pedido, type Precos, type TipoRevista, type TurmaRevista,
+  type PagadorExterno, type Pedido, type Precos, type TipoRevista, type TurmaRevista,
 } from '@/lib/revistas'
 
 type Resultado<T = {}> = ({ success: true } & T) | { success: false; error: string }
@@ -60,12 +60,13 @@ export async function buscarRevistas(pedidoId?: string | null) {
     ?? pedidos[0]
     ?? null
 
-  const [turmas, categorias, configRow, alunos, professores] = await Promise.all([
+  const [turmas, categorias, configRow, alunos, professores, pagadoresExternos] = await Promise.all([
     sql`SELECT id, nome, cor, idade_min, idade_max, revista_categoria_id FROM turmas WHERE ativa = true AND congregacao_id = ${cid} ORDER BY nome`,
     sql`SELECT id, nome, faixa_idade, ordem FROM revista_categorias WHERE congregacao_id = ${cid} ORDER BY ordem, nome`,
     sql`SELECT mensagem_cobranca, chave_pix FROM revista_config WHERE congregacao_id = ${cid}`,
     sql`SELECT id, nome, turma_id FROM alunos WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
     sql`SELECT id, nome FROM professores WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
+    sql`SELECT id, nome, telefone FROM revista_pagadores WHERE congregacao_id = ${cid} ORDER BY lower(nome)`,
   ])
 
   let itens: ItemRevista[] = []
@@ -73,7 +74,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
   if (atual) {
     const [rows, ajs] = await Promise.all([
       sql`
-        SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.livro_apoio, i.recebido, i.pago, i.pagador_id,
+        SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.livro_apoio, i.recebido, i.pago, i.pagador_id, i.pagador_externo_id,
           COALESCE(NULLIF(i.nome, ''), a.nome, p.nome) AS nome,
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
           COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento
@@ -90,7 +91,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     itens = rows.map(r => ({
       id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
       nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento,
-      tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id,
+      tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id, pagador_externo_id: r.pagador_externo_id,
     }))
     ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))
   }
@@ -102,6 +103,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     ajustes,
     turmas: turmas as unknown as TurmaRevista[],
     categorias: categorias as unknown as Categoria[],
+    pagadoresExternos: pagadoresExternos as unknown as PagadorExterno[],
     config: {
       mensagem_cobranca: configRow[0]?.mensagem_cobranca ?? MENSAGEM_COBRANCA_PADRAO,
       chave_pix: configRow[0]?.chave_pix ?? null,
@@ -189,8 +191,8 @@ export async function criarPedido(dados: {
         const mapa = new Map<string, string>()
         for (const a of antigos) {
           const [n] = await tx`
-            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio)
-            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade}, ${!!a.livro_apoio})
+            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_externo_id)
+            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade}, ${!!a.livro_apoio}, ${a.pagador_externo_id ?? null})
             RETURNING id
           `
           mapa.set(a.id, n.id)
@@ -265,6 +267,30 @@ export async function incluirNovosDoCadastro(pedidoId: string): Promise<Resultad
 
 // ─── Itens ───────────────────────────────────────────────────────────────────
 
+/** Cadastra (ou atualiza) um pagador fora da EBD e devolve o id */
+async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: string; telefone?: string | null }): Promise<string> {
+  const nome = (p.nome ?? '').trim().slice(0, 120)
+  if (!nome) throw new Error('Informe o nome de quem paga.')
+  const telefone = (p.telefone ?? '').trim().slice(0, 30) || null
+  if (p.id) {
+    const [r] = await sql`
+      UPDATE revista_pagadores SET nome = ${nome}, telefone = ${telefone}
+      WHERE id = ${p.id} AND congregacao_id = ${cid} RETURNING id
+    `
+    if (!r) throw new Error('Pagador não encontrado.')
+    return r.id
+  }
+  // Evita duplicar a mesma pessoa digitada de novo
+  const [existe] = await sql`SELECT id FROM revista_pagadores WHERE congregacao_id = ${cid} AND lower(nome) = lower(${nome}) LIMIT 1`
+  if (existe) {
+    if (telefone) await sql`UPDATE revista_pagadores SET telefone = ${telefone} WHERE id = ${existe.id}`
+    return existe.id
+  }
+  const [r] = await sql`INSERT INTO revista_pagadores (congregacao_id, nome, telefone) VALUES (${cid}, ${nome}, ${telefone}) RETURNING id`
+  return r.id
+}
+
+
 export async function salvarItem(pedidoId: string, dados: {
   id?: string
   turma_id: string | null
@@ -277,6 +303,8 @@ export async function salvarItem(pedidoId: string, dados: {
   quantidade?: number
   livro_apoio?: boolean
   pagador_id?: string | null
+  /** Pagador fora da EBD: com id atualiza o cadastro dele, sem id cadastra um novo */
+  pagador_externo?: { id?: string | null; nome: string; telefone?: string | null } | null
 }): Promise<Resultado<{ id: string }>> {
   try {
     const { cid } = await exigirModulo('revistas', 'editar')
@@ -302,14 +330,19 @@ export async function salvarItem(pedidoId: string, dados: {
     if (dados.origem === 'avulso' && !nome) return { success: false, error: 'Informe o nome da pessoa.' }
     const telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
     const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
-    const pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
+    let pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
+    let pagadorExterno: string | null = null
+    if (dados.origem !== 'reserva' && dados.pagador_externo) {
+      pagadorExterno = await salvarPagadorExterno(cid, dados.pagador_externo)
+      pagador = null
+    }
     const livro = dados.tipo !== 'livro_apoio' && !!dados.livro_apoio
 
     if (dados.id) {
       const [r] = await sql`
         UPDATE revista_itens SET turma_id = ${dados.turma_id}, origem = ${dados.origem},
           aluno_id = ${alunoId}, professor_id = ${professorId}, nome = ${nome}, telefone = ${telefone},
-          tipo = ${dados.tipo}, quantidade = ${quantidade}, livro_apoio = ${livro}, pagador_id = ${pagador}
+          tipo = ${dados.tipo}, quantidade = ${quantidade}, livro_apoio = ${livro}, pagador_id = ${pagador}, pagador_externo_id = ${pagadorExterno}
         WHERE id = ${dados.id} AND pedido_id = ${pedidoId}
         RETURNING id
       `
@@ -317,8 +350,8 @@ export async function salvarItem(pedidoId: string, dados: {
       return { success: true, id: r.id }
     }
     const [r] = await sql`
-      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_id)
-      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${livro}, ${pagador})
+      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_id, pagador_externo_id)
+      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${livro}, ${pagador}, ${pagadorExterno})
       RETURNING id
     `
     return { success: true, id: r.id }
@@ -359,7 +392,7 @@ export async function atualizarItem(itemId: string, patch: {
     if (patch.pagador_id !== undefined) {
       await assertPagador(patch.pagador_id, item.pedido_id, itemId)
       const pagador = patch.pagador_id === itemId ? null : patch.pagador_id
-      await sql`UPDATE revista_itens SET pagador_id = ${pagador} WHERE id = ${itemId}`
+      await sql`UPDATE revista_itens SET pagador_id = ${pagador}, pagador_externo_id = NULL WHERE id = ${itemId}`
     }
     return { success: true }
   } catch (e) {

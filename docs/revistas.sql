@@ -69,6 +69,19 @@ CREATE INDEX IF NOT EXISTS idx_revista_itens_pedido ON revista_itens(pedido_id);
 -- Para quem já rodou a primeira versão deste script
 ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS livro_apoio BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- ─── 4b. Pagadores fora da EBD (ex.: o pai de uma aluna) ────────────────────
+-- Só para cobrança: não entram em alunos, turmas, chamada nem na lista de revistas.
+CREATE TABLE IF NOT EXISTS revista_pagadores (
+  id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  congregacao_id  UUID NOT NULL REFERENCES congregacoes(id) ON DELETE CASCADE,
+  nome            TEXT NOT NULL,
+  telefone        TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_revista_pagadores_cong ON revista_pagadores(congregacao_id);
+ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS pagador_externo_id UUID
+  REFERENCES revista_pagadores(id) ON DELETE SET NULL;
+
 -- ─── 5. Ajustes manuais do resumo (números enviados no pedido) ───────────────
 CREATE TABLE IF NOT EXISTS revista_resumo_ajustes (
   pedido_id     UUID NOT NULL REFERENCES revista_pedidos(id) ON DELETE CASCADE,
@@ -93,8 +106,9 @@ ALTER TABLE revista_pedidos        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE revista_itens          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE revista_resumo_ajustes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE revista_config         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE revista_pagadores      ENABLE ROW LEVEL SECURITY;
 
 -- ─── 7. Verificação ──────────────────────────────────────────────────────────
 SELECT table_name FROM information_schema.tables
-WHERE table_name IN ('revista_categorias','revista_pedidos','revista_itens','revista_resumo_ajustes','revista_config')
+WHERE table_name IN ('revista_categorias','revista_pedidos','revista_itens','revista_resumo_ajustes','revista_config','revista_pagadores')
 ORDER BY table_name;

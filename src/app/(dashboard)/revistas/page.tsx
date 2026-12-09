@@ -242,6 +242,7 @@ export default function RevistasPage() {
               <ListaRevistas
                 itens={itensFiltrados}
                 turmas={dados.turmas}
+                externos={dados.pagadoresExternos}
                 podeEditar={podeEditar}
                 filtrando={!!busca.trim() || filtroLista !== 'todos'}
                 onAtualizar={atualizar}
@@ -257,6 +258,7 @@ export default function RevistasPage() {
                 pedido={pedido}
                 turmas={dados.turmas}
                 config={dados.config}
+                externos={dados.pagadoresExternos}
                 podeEditar={podeEditar}
                 onAtualizar={atualizar}
                 onMarcarGrupo={marcarGrupo}

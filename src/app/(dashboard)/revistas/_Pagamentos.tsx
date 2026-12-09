@@ -9,13 +9,21 @@ import { CheckCheck, MessageCircle, PhoneOff, Search, Undo2 } from 'lucide-react
 import { cn } from '@/lib/utils'
 import {
   TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeDoItem, precoDoItem, temLivroExtra,
-  type ConfigRevista, type ItemRevista, type Pedido, type TurmaRevista,
+  type ConfigRevista, type ItemRevista, type PagadorExterno, type Pedido, type TurmaRevista,
 } from '@/lib/revistas'
 import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { CobrarDialog } from './_Dialogos'
 
+export interface Pagador {
+  /** id do item (pessoa da lista) ou "ext:<id>" (fora da EBD) */
+  id: string
+  nome: string
+  telefone: string | null
+  externo: boolean
+}
+
 export interface GrupoPagamento {
-  pagador: ItemRevista
+  pagador: Pagador
   itens: ItemRevista[]
   total: number
   pago: number
@@ -23,8 +31,9 @@ export interface GrupoPagamento {
 }
 
 /** Junta as revistas por quem paga (seguindo a cadeia "pago por"). Reservas ficam de fora. */
-export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido): GrupoPagamento[] {
+export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos: PagadorExterno[]): GrupoPagamento[] {
   const porId = new Map(itens.map(i => [i.id, i]))
+  const externoPorId = new Map(externos.map(e => [e.id, e]))
   const raiz = (item: ItemRevista) => {
     let atual = item
     for (let n = 0; n < 10 && atual.pagador_id; n++) {
@@ -37,7 +46,11 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido): GrupoPa
   const grupos = new Map<string, GrupoPagamento>()
   for (const item of itens) {
     if (item.origem === 'reserva') continue
-    const p = raiz(item)
+    const r = raiz(item)
+    const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
+    const p: Pagador = ext
+      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true }
+      : { id: r.id, nome: nomeDoItem(r), telefone: r.telefone, externo: false }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
     g.itens.push(item)
@@ -51,8 +64,9 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido): GrupoPa
   return Array.from(grupos.values())
 }
 
-export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtualizar, onMarcarGrupo }: {
+export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar, onAtualizar, onMarcarGrupo }: {
   itens: ItemRevista[]
+  externos: PagadorExterno[]
   pedido: Pedido
   turmas: TurmaRevista[]
   config: ConfigRevista
@@ -65,13 +79,13 @@ export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtuali
   const [cobranca, setCobranca] = useState<GrupoPagamento | null>(null)
 
   const turmaNome = new Map(turmas.map(t => [t.id, t.nome]))
-  const grupos = useMemo(() => agruparPorPagador(itens, pedido), [itens, pedido])
+  const grupos = useMemo(() => agruparPorPagador(itens, pedido, externos), [itens, pedido, externos])
   const termo = busca.trim().toLowerCase()
 
   const visiveis = grupos
     .filter(g => filtro === 'todos' || (filtro === 'aberto' ? g.aberto > 0 : g.aberto === 0))
-    .filter(g => !termo || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
-    .sort((a, b) => (b.aberto > 0 ? 1 : 0) - (a.aberto > 0 ? 1 : 0) || nomeDoItem(a.pagador).localeCompare(nomeDoItem(b.pagador)))
+    .filter(g => !termo || g.pagador.nome.toLowerCase().includes(termo) || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
+    .sort((a, b) => (b.aberto > 0 ? 1 : 0) - (a.aberto > 0 ? 1 : 0) || a.pagador.nome.localeCompare(b.pagador.nome))
 
   const contagem = {
     aberto: grupos.filter(g => g.aberto > 0).length,
@@ -88,7 +102,7 @@ export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtuali
   const mensagem = (g: GrupoPagamento) => {
     const abertos = g.itens.filter(i => !i.pago)
     return montarMensagemCobranca(config.mensagem_cobranca, {
-      nome: nomeDoItem(g.pagador),
+      nome: g.pagador.nome,
       itens: abertos.flatMap(i => {
         const nome = nomeDoItem(i)
         const revista = { descricao: `${nome} — ${i.tipo === 'livro_apoio' ? 'Livro de apoio' : TIPOS_REVISTA.find(t => t.id === i.tipo)?.label}`, valor: precoDoItem({ ...i, livro_apoio: false }, pedido.precos) }
@@ -134,7 +148,10 @@ export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtuali
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold truncate">{nomeDoItem(g.pagador)}</p>
+                      <p className="font-semibold truncate">
+                        {g.pagador.nome}
+                        {g.pagador.externo && <span className="ml-1.5 text-[10px] font-normal rounded-full border px-1.5 py-0.5 text-sky-600 align-middle">fora da EBD</span>}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {g.itens.length} revista{g.itens.length > 1 ? 's' : ''} · total {moeda(g.total)}
                       </p>
@@ -199,7 +216,7 @@ export function Pagamentos({ itens, pedido, turmas, config, podeEditar, onAtuali
       <CobrarDialog
         open={!!cobranca}
         onClose={() => setCobranca(null)}
-        nome={cobranca ? nomeDoItem(cobranca.pagador) : ''}
+        nome={cobranca?.pagador.nome ?? ''}
         telefone={cobranca?.pagador.telefone ?? null}
         mensagem={cobranca ? mensagem(cobranca) : ''}
       />
