@@ -23,6 +23,7 @@ import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { toast } from '@/lib/toast'
 import { SEM_TURMA, type DadosRevistas } from './_tipos'
 import { CARGOS } from '@/lib/constants'
+import { cn } from '@/lib/utils'
 
 const SEM_CARGO = '__sem_cargo__'
 
@@ -348,6 +349,8 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const [turma, setTurma] = useState(SEM_TURMA)
   const [tipo, setTipo] = useState<TipoRevista>('aluno')
   const [quantidade, setQuantidade] = useState('1')
+  // Nova pessoa avulsa: quantas de cada tipo (ex.: 1 de professor + 2 de aluno)
+  const [qtd, setQtd] = useState<Record<TipoRevista, string>>({ professor: '0', aluno: '1', livro_apoio: '0' })
   const [livro, setLivro] = useState(false)
   const [pagador, setPagador] = useState<EscolhaPagador>({ tipo: 'propria' })
   const [salvando, setSalvando] = useState(false)
@@ -367,6 +370,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setTurma(item ? item.turma_id ?? SEM_TURMA : turmaInicial ?? SEM_TURMA)
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
+    setQtd({ professor: '0', aluno: '1', livro_apoio: '0' })
     setLivro(item?.livro_apoio ?? false)
     const ext0 = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
     // Avulso com pagador "fora da EBD" de mesmo nome e cargo é a própria pessoa
@@ -403,9 +407,28 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const pessoasNoPedido = new Set(dados.itens.map(i => i.pessoa))
   const semRevista = dados.cadastro.pessoas.filter(c => !pessoasNoPedido.has(c.pessoa) && c.pessoa !== item?.pessoa)
 
+  const multi = !item && origem === 'avulso'
+  const qtdNum = (t: TipoRevista) => Math.max(0, Math.trunc(Number(qtd[t]) || 0))
+  const totalMulti = TIPOS_REVISTA.reduce((s, t) => s + qtdNum(t.id), 0)
+
   async function salvar() {
     setSalvando(true)
-    const res = await salvarItem(pedidoId, {
+    // Nova pessoa avulsa com vários tipos: uma linha por tipo (a cobrança junta tudo)
+    const tipos = multi ? TIPOS_REVISTA.map(t => t.id).filter(t => qtdNum(t) > 0) : [tipo]
+    let res: Awaited<ReturnType<typeof salvarItem>> = { success: false, error: 'Informe a quantidade.' }
+    for (const t of tipos) {
+      res = await salvarLinha(t, multi ? qtdNum(t) : Number(quantidade))
+      if (!res.success) break
+    }
+    setSalvando(false)
+    if (!res.success) { toast(res.error, 'error'); return }
+    toast(item ? 'Revista atualizada.' : multi && totalMulti > 1 ? `${totalMulti} revistas adicionadas.` : 'Revista adicionada.', 'success')
+    onSalvo()
+    onClose()
+  }
+
+  function salvarLinha(tipo: TipoRevista, quantidade: number) {
+    return salvarItem(pedidoId, {
       id: item?.id,
       origem,
       aluno_id: origem === 'aluno' ? alunoId : null,
@@ -415,7 +438,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       cargo: origem === 'avulso' ? cargo || null : null,
       turma_id: turma === SEM_TURMA ? null : turma,
       tipo,
-      quantidade: origem === 'reserva' || origem === 'avulso' ? Number(quantidade) : 1,
+      quantidade: origem === 'reserva' || origem === 'avulso' ? quantidade : 1,
       livro_apoio: tipo !== 'livro_apoio' && livro,
       pagador_id: origem !== 'reserva' && pagador.tipo === 'item' ? pagador.id : null,
       pagador_externo: origem !== 'reserva' && pagador.tipo === 'externo'
@@ -423,11 +446,6 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
         : null,
       pagador_cadastro: origem !== 'reserva' && pagador.tipo === 'cadastro' ? { origem: pagador.origem, id: pagador.id } : null,
     })
-    setSalvando(false)
-    if (!res.success) { toast(res.error, 'error'); return }
-    toast(item ? 'Revista atualizada.' : 'Revista adicionada.', 'success')
-    onSalvo()
-    onClose()
   }
 
   const invalido = (origem !== 'reserva' && pagador.tipo === 'externo' && !pagador.nome.trim()) || (origem === 'aluno' && !alunoId) || (origem === 'professor' && !professorId) || (origem === 'avulso' && !nome.trim())
@@ -512,7 +530,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={cn('grid gap-3', multi ? 'grid-cols-1' : 'grid-cols-2')}>
             <div className="space-y-1.5">
               <Label>Turma da revista</Label>
               <Select value={turma} onValueChange={setTurma}>
@@ -523,7 +541,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
+            {!multi && <div className="space-y-1.5">
               <Label>Tipo</Label>
               <Select value={tipo} onValueChange={v => setTipo(v as TipoRevista)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -531,17 +549,32 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
                   {TIPOS_REVISTA.map(t => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
           </div>
 
-          {tipo !== 'livro_apoio' && (
+          {multi && (
+            <div className="space-y-1.5">
+              <Label>Quantas revistas</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {TIPOS_REVISTA.map(t => (
+                  <div key={t.id} className="space-y-1">
+                    <p className="text-xs text-muted-foreground">{t.id === 'livro_apoio' ? 'Só livro de apoio' : t.label}</p>
+                    <Input type="number" min={0} value={qtd[t.id]} onChange={e => setQtd(q => ({ ...q, [t.id]: e.target.value }))} />
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">Ex.: 1 de professor e 2 de aluno. A cobrança soma todas.</p>
+            </div>
+          )}
+
+          {(multi ? qtdNum('professor') + qtdNum('aluno') > 0 : tipo !== 'livro_apoio') && (
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Checkbox checked={livro} onCheckedChange={v => setLivro(v === true)} />
               Leva também o livro de apoio
             </label>
           )}
 
-          {(origem === 'reserva' || origem === 'avulso') && (
+          {(origem === 'reserva' || origem === 'avulso') && !multi && (
             <div className="space-y-1.5">
               <Label>Quantidade</Label>
               <Input type="number" min={1} value={quantidade} onChange={e => setQuantidade(e.target.value)} className="w-28" />
@@ -572,7 +605,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             </div>
           )}
         </div>
-        <Rodape salvando={salvando} onCancelar={onClose} onSalvar={salvar} desabilitado={invalido || !(Number(quantidade) >= 1)} />
+        <Rodape salvando={salvando} onCancelar={onClose} onSalvar={salvar} desabilitado={invalido || (multi ? totalMulti < 1 : !(Number(quantidade) >= 1))} />
       </DialogContent>
     </Dialog>
   )

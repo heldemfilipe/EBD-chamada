@@ -430,7 +430,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
           { tipo: 'lista', itens: [
             'Marque **Livro** para quem leva a revista **e** o livro de apoio (professor ou aluno). O valor do livro é somado na cobrança.',
             'O aviso ⚠ com a idade aparece quando um aluno está fora da faixa etária da turma: use **Editar** para trocar a turma da revista.',
-            '**Adicionar** inclui uma **pessoa avulsa** (quem não frequenta a EBD mas quer a revista; dá para informar a **quantidade** se ela quer várias iguais), uma **reserva** (revistas a mais para alunos novos) ou alguém do cadastro.',
+            '**Adicionar** inclui uma **pessoa avulsa** (quem não frequenta a EBD mas quer a revista; dá para informar **quantas de cada tipo**, ex.: 1 de professor e 2 de aluno), uma **reserva** (revistas a mais para alunos novos) ou alguém do cadastro.',
             '**Incluir novos do cadastro** traz os alunos e professores cadastrados depois que o pedido foi criado.',
             'Em **Editar**, no campo **Quem paga**, digite o nome: por exemplo, as revistas da esposa e das filhas no nome do marido. Se o marido está cadastrado na EBD mas não pega revista, ele aparece em **Cadastrados na EBD, sem revista**: escolha-o e ele entra só na cobrança, com o telefone do cadastro. Se quem paga não está na EBD (ex.: o pai de uma aluna), use **Cadastrar ... (fora da EBD)** e informe nome e telefone: a pessoa fica só para a cobrança, sem entrar na lista nem na chamada. Para trocar quem paga por todas as revistas de uma vez, use **Trocar quem paga** no cartão da pessoa, na aba Pagamentos.',
           ] },
