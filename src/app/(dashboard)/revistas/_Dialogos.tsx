@@ -16,7 +16,7 @@ import {
 } from '@/actions/revistas'
 import {
   CATEGORIAS_SUGERIDAS, MENSAGEM_COBRANCA_PADRAO, ORIGEM_LABEL, TIPOS_REVISTA, VARIAVEIS_COBRANCA,
-  montarMensagemCobranca, nomeDoItem, nomeTrimestre, proximoTrimestre,
+  montarMensagemCobranca, nomeDoItem, nomeTrimestre, trimestreAtual,
   type ConfigRevista, type ItemRevista, type OrigemItem, type PagadorExterno, type Pedido, type Precos, type TipoRevista,
 } from '@/lib/revistas'
 import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
@@ -54,8 +54,8 @@ export function NovoPedidoDialog({ open, onClose, pedidos, onCriado }: {
 
   useEffect(() => {
     if (!open) return
-    // Sugere o próximo trimestre que ainda não tem pedido
-    let { ano: a, trimestre: t } = proximoTrimestre()
+    // Sugere o trimestre atual; se já tiver pedido, o próximo que ainda não tem
+    let { ano: a, trimestre: t } = trimestreAtual()
     while (pedidos.some(p => p.ano === a && p.trimestre === t)) {
       if (t === 4) { a += 1; t = 1 } else t += 1
     }

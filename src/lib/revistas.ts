@@ -145,7 +145,12 @@ export function nomeDoItem(item: Pick<ItemRevista, 'nome' | 'origem' | 'quantida
   return 'Sem nome'
 }
 
-/** Trimestre seguinte ao de hoje (o foco do pedido) */
+/** Trimestre de hoje */
+export function trimestreAtual(hoje = new Date()): { ano: number; trimestre: number } {
+  return { ano: hoje.getFullYear(), trimestre: Math.floor(hoje.getMonth() / 3) + 1 }
+}
+
+/** Trimestre seguinte ao de hoje */
 export function proximoTrimestre(hoje = new Date()): { ano: number; trimestre: number } {
   const t = Math.floor(hoje.getMonth() / 3) + 1
   return t === 4 ? { ano: hoje.getFullYear() + 1, trimestre: 1 } : { ano: hoje.getFullYear(), trimestre: t + 1 }

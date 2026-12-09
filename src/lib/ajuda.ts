@@ -416,7 +416,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
         exigeEditar: true,
         blocos: [
           { tipo: 'passos', itens: [
-            'Clique em **Novo pedido** e confira o ano e o trimestre (o sistema já sugere o próximo).',
+            'Clique em **Novo pedido** e confira o ano e o trimestre (o sistema sugere o trimestre atual ou, se ele já tiver pedido, o próximo).',
             'Escolha como começar: **Copiar um pedido anterior** (mantém avulsos, reservas e quem paga), **A partir do cadastro atual** (alunos ativos e professores de cada turma) ou **Começar vazio**.',
             'Clique em **Criar pedido**.',
           ] },

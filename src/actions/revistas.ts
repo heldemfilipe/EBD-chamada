@@ -4,7 +4,7 @@ import sql from '@/lib/db'
 import { exigirModulo } from '@/lib/sessao'
 import { CARGOS } from '@/lib/constants'
 import {
-  MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre,
+  MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre, trimestreAtual,
   type AjusteResumo, type Categoria, type ConfigRevista, type ItemRevista, type OrigemItem,
   type PagadorExterno, type Pedido, type Precos, type TipoRevista, type TurmaRevista,
 } from '@/lib/revistas'
@@ -55,9 +55,12 @@ export async function buscarRevistas(pedidoId?: string | null) {
     FROM revista_pedidos WHERE congregacao_id = ${cid}
     ORDER BY ano DESC, trimestre DESC
   `
-  const foco = proximoTrimestre()
+  // Padrão: pedido do trimestre atual; se não houver, o do próximo; senão o mais recente
+  const hoje = trimestreAtual()
+  const proximo = proximoTrimestre()
   const atual = pedidos.find(p => p.id === pedidoId)
-    ?? pedidos.find(p => p.ano === foco.ano && p.trimestre === foco.trimestre)
+    ?? pedidos.find(p => p.ano === hoje.ano && p.trimestre === hoje.trimestre)
+    ?? pedidos.find(p => p.ano === proximo.ano && p.trimestre === proximo.trimestre)
     ?? pedidos[0]
     ?? null
 
