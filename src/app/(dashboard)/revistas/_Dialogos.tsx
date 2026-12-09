@@ -12,7 +12,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ArrowDown, ArrowUp, Check, Loader2, MessageCircle, Plus, Send, Trash2, UserRound, X } from 'lucide-react'
 import {
-  criarPedido, salvarCategorias, salvarConfigRevista, salvarItem, salvarPrecos,
+  criarPedido, salvarCategorias, salvarConfigRevista, salvarItem, salvarPrecos, trocarPagadorGrupo,
 } from '@/actions/revistas'
 import {
   CATEGORIAS_SUGERIDAS, MENSAGEM_COBRANCA_PADRAO, ORIGEM_LABEL, TIPOS_REVISTA, VARIAVEIS_COBRANCA,
@@ -782,6 +782,80 @@ export function CobrarDialog({ open, onClose, nome, telefone, mensagem }: {
             <Send className="h-4 w-4 mr-2" />Abrir no WhatsApp
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ─── Trocar quem paga por um grupo inteiro (aba Pagamentos) ──────────────────
+export function TrocarPagadorDialog({ open, onClose, pedidoId, nomeAtual, itens, dados, onSalvo }: {
+  open: boolean
+  onClose: () => void
+  pedidoId: string
+  /** Quem paga hoje (para o título) */
+  nomeAtual: string
+  /** Revistas do grupo */
+  itens: ItemRevista[]
+  dados: DadosRevistas
+  onSalvo: () => void
+}) {
+  const [pagador, setPagador] = useState<EscolhaPagador>({ tipo: 'propria' })
+  const [salvando, setSalvando] = useState(false)
+  useEffect(() => { if (open) setPagador({ tipo: 'propria' }) }, [open])
+
+  const doGrupo = new Set(itens.map(i => i.id))
+  // Quem paga a própria revista, ou alguém do próprio grupo (ex.: a filha passa a pagar tudo)
+  const pessoas = dados.itens.filter((i, idx, todos) =>
+    i.origem !== 'reserva' && (doGrupo.has(i.id) || (!i.pagador_id && !i.pagador_externo_id)) &&
+    todos.findIndex(o => o.pessoa === i.pessoa) === idx)
+  const pessoasNoPedido = new Set(dados.itens.map(i => i.pessoa))
+  const semRevista = dados.cadastro.pessoas.filter(c => !pessoasNoPedido.has(c.pessoa))
+
+  async function salvar() {
+    setSalvando(true)
+    const res = await trocarPagadorGrupo(pedidoId, itens.map(i => i.id), {
+      pagador_id: pagador.tipo === 'item' ? pagador.id : null,
+      pagador_externo: pagador.tipo === 'externo'
+        ? { id: pagador.id, nome: pagador.nome, telefone: pagador.telefone, cargo: pagador.cargo || null }
+        : null,
+      pagador_cadastro: pagador.tipo === 'cadastro' ? { origem: pagador.origem, id: pagador.id } : null,
+    })
+    setSalvando(false)
+    if (!res.success) { toast(res.error, 'error'); return }
+    toast('Quem paga foi trocado em todas as revistas do grupo.', 'success')
+    onSalvo()
+    onClose()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose() }}>
+      <DialogContent className="w-[calc(100%-2rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Trocar quem paga</DialogTitle>
+          <DialogDescription>
+            As {itens.length} revistas pagas por <strong>{nomeAtual}</strong> passam a ser pagas por quem você escolher.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label>Novo pagador</Label>
+          <PagadorPicker
+            valor={pagador}
+            onChange={setPagador}
+            pessoas={pessoas}
+            todos={dados.itens}
+            externos={dados.pagadoresExternos}
+            cadastro={semRevista}
+            turmaNome={new Map(dados.turmas.map(t => [t.id, t.nome]))}
+          />
+          {pagador.tipo === 'propria' && (
+            <p className="text-xs text-muted-foreground">&quot;A própria pessoa&quot;: cada um passa a pagar a sua revista.</p>
+          )}
+          <ul className="mt-3 text-xs text-muted-foreground space-y-0.5">
+            {itens.map(i => <li key={i.id}>• {nomeExibicao(i)}</li>)}
+          </ul>
+        </div>
+        <Rodape salvando={salvando} onCancelar={onClose} onSalvar={salvar}
+          desabilitado={pagador.tipo === 'externo' && !pagador.nome.trim()} />
       </DialogContent>
     </Dialog>
   )

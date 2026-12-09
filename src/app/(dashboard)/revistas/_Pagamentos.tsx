@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CheckCheck, Loader2, MessageCircle, Pencil, Phone, PhoneOff, Search, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, CheckCheck, Loader2, MessageCircle, Pencil, Phone, PhoneOff, Search, Undo2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeComCargo, nomeDoItem, nomeExibicao, precoDoItem, temLivroExtra,
@@ -69,7 +69,7 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
   return Array.from(grupos.values())
 }
 
-export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar, onAtualizar, onMarcarGrupo, onTelefone }: {
+export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar, onAtualizar, onMarcarGrupo, onTelefone, onTrocarPagador }: {
   itens: ItemRevista[]
   externos: PagadorExterno[]
   pedido: Pedido
@@ -79,6 +79,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
   onAtualizar: (item: ItemRevista, patch: { pago: boolean }) => void
   onMarcarGrupo: (ids: string[], pago: boolean) => void
   onTelefone: (alvo: Pagador['alvo'], telefone: string) => Promise<boolean>
+  onTrocarPagador: (nomeAtual: string, itens: ItemRevista[]) => void
 }) {
   const [filtro, setFiltro] = useState<'aberto' | 'pago' | 'todos'>('aberto')
   const [busca, setBusca] = useState('')
@@ -253,6 +254,10 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                           <CheckCheck className="h-4 w-4 mr-1.5" />Marcar tudo como pago
                         </Button>
                       )}
+                      <Button size="sm" variant="ghost" title="Colocar outra pessoa para pagar todas estas revistas"
+                        onClick={() => onTrocarPagador(nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null }), g.itens)}>
+                        <ArrowLeftRight className="h-4 w-4 mr-1.5" />Trocar quem paga
+                      </Button>
                     </div>
                   )}
                 </CardContent>

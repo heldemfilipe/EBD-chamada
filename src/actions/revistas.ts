@@ -514,6 +514,42 @@ export async function definirTelefonePagamento(
   }
 }
 
+/** Troca quem paga por todas as revistas de um grupo da cobrança */
+export async function trocarPagadorGrupo(pedidoId: string, itemIds: string[], escolha: {
+  pagador_id?: string | null
+  pagador_externo?: { id?: string | null; nome: string; telefone?: string | null; cargo?: string | null } | null
+  pagador_cadastro?: { origem: 'aluno' | 'professor'; id: string } | null
+}): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    if (!itemIds.length) return { success: true }
+    let pagadorItem: string | null = null
+    let pagadorExterno: string | null = null
+    if (escolha.pagador_cadastro) pagadorExterno = await pagadorDoCadastro(cid, escolha.pagador_cadastro)
+    else if (escolha.pagador_externo) pagadorExterno = await salvarPagadorExterno(cid, escolha.pagador_externo)
+    else if (escolha.pagador_id) {
+      await assertPagador(escolha.pagador_id, pedidoId)
+      pagadorItem = escolha.pagador_id
+    }
+    await sql.begin(async t => {
+      const tx = t as unknown as typeof sql // tipagem do postgres.js não expõe a assinatura de chamada
+      // Sem escolha = cada um paga a própria; a linha do novo pagador paga a si mesma
+      await tx`
+        UPDATE revista_itens SET
+          pagador_id = CASE WHEN id = ${pagadorItem}::uuid THEN NULL ELSE ${pagadorItem}::uuid END,
+          pagador_externo_id = ${pagadorExterno}::uuid
+        WHERE pedido_id = ${pedidoId} AND origem <> 'reserva' AND id IN ${tx(itemIds)}
+      `
+      // Se o novo pagador era pago por alguém do grupo, passa a pagar a própria (evita ciclo)
+      if (pagadorItem) await tx`UPDATE revista_itens SET pagador_id = NULL WHERE id = ${pagadorItem} AND pagador_id IN ${tx(itemIds)}`
+    })
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
 export async function marcarPagamento(pedidoId: string, itemIds: string[], pago: boolean): Promise<Resultado> {
   try {
     const { cid } = await exigirModulo('revistas', 'editar')

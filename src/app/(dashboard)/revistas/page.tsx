@@ -22,7 +22,7 @@ import { ListaRevistas } from './_Lista'
 import { Pagamentos } from './_Pagamentos'
 import { Resumo } from './_Resumo'
 import {
-  CategoriasDialog, ItemDialog, MensagemCobrancaDialog, NovoPedidoDialog, PrecosDialog,
+  CategoriasDialog, ItemDialog, MensagemCobrancaDialog, NovoPedidoDialog, PrecosDialog, TrocarPagadorDialog,
 } from './_Dialogos'
 
 type Patch = Partial<Pick<ItemRevista, 'recebido' | 'pago' | 'tipo' | 'livro_apoio'>>
@@ -46,6 +46,7 @@ export default function RevistasPage() {
   const [excluindoItem, setExcluindoItem] = useState<ItemRevista | null>(null)
   const [excluindoPedido, setExcluindoPedido] = useState(false)
   const [incluindo, setIncluindo] = useState(false)
+  const [trocaPagador, setTrocaPagador] = useState<{ nomeAtual: string; itens: ItemRevista[] } | null>(null)
 
   const carregar = useCallback(async (id?: string | null) => {
     try {
@@ -275,6 +276,7 @@ export default function RevistasPage() {
                 onAtualizar={atualizar}
                 onMarcarGrupo={marcarGrupo}
                 onTelefone={salvarTelefonePagamento}
+                onTrocarPagador={(nomeAtual, itens) => setTrocaPagador({ nomeAtual, itens })}
               />
             </TabsContent>
 
@@ -297,6 +299,17 @@ export default function RevistasPage() {
           pedidoId={pedido.id}
           item={itemDialog?.item ?? null}
           turmaInicial={itemDialog?.turma ?? null}
+          dados={dados}
+          onSalvo={recarregar}
+        />
+      )}
+      {pedido && (
+        <TrocarPagadorDialog
+          open={!!trocaPagador}
+          onClose={() => setTrocaPagador(null)}
+          pedidoId={pedido.id}
+          nomeAtual={trocaPagador?.nomeAtual ?? ''}
+          itens={trocaPagador?.itens ?? []}
           dados={dados}
           onSalvo={recarregar}
         />
