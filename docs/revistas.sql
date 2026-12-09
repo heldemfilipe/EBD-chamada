@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS revista_pagadores (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_revista_pagadores_cong ON revista_pagadores(congregacao_id);
+-- Cargo (Presbítero, Diácono...): também ajuda a diferenciar pessoas com o mesmo nome
+ALTER TABLE revista_pagadores ADD COLUMN IF NOT EXISTS cargo TEXT;
 ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS pagador_externo_id UUID
   REFERENCES revista_pagadores(id) ON DELETE SET NULL;
 

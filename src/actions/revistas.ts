@@ -2,6 +2,7 @@
 
 import sql from '@/lib/db'
 import { exigirModulo } from '@/lib/sessao'
+import { CARGOS } from '@/lib/constants'
 import {
   MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre,
   type AjusteResumo, type Categoria, type ConfigRevista, type ItemRevista, type OrigemItem,
@@ -66,7 +67,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     sql`SELECT mensagem_cobranca, chave_pix FROM revista_config WHERE congregacao_id = ${cid}`,
     sql`SELECT id, nome, turma_id FROM alunos WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
     sql`SELECT id, nome FROM professores WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
-    sql`SELECT id, nome, telefone FROM revista_pagadores WHERE congregacao_id = ${cid} ORDER BY lower(nome)`,
+    sql`SELECT id, nome, telefone, cargo FROM revista_pagadores WHERE congregacao_id = ${cid} ORDER BY lower(nome), cargo NULLS FIRST`,
   ])
 
   let itens: ItemRevista[] = []
@@ -276,25 +277,34 @@ export async function incluirNovosDoCadastro(pedidoId: string): Promise<Resultad
 // ─── Itens ───────────────────────────────────────────────────────────────────
 
 /** Cadastra (ou atualiza) um pagador fora da EBD e devolve o id */
-async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: string; telefone?: string | null }): Promise<string> {
+async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: string; telefone?: string | null; cargo?: string | null }): Promise<string> {
   const nome = (p.nome ?? '').trim().slice(0, 120)
   if (!nome) throw new Error('Informe o nome de quem paga.')
   const telefone = (p.telefone ?? '').trim().slice(0, 30) || null
+  const cargo = p.cargo && CARGOS.some(c => c.label === p.cargo) ? p.cargo : null
   if (p.id) {
     const [r] = await sql`
-      UPDATE revista_pagadores SET nome = ${nome}, telefone = ${telefone}
+      UPDATE revista_pagadores SET nome = ${nome}, telefone = ${telefone}, cargo = ${cargo}
       WHERE id = ${p.id} AND congregacao_id = ${cid} RETURNING id
     `
     if (!r) throw new Error('Pagador não encontrado.')
     return r.id
   }
-  // Evita duplicar a mesma pessoa digitada de novo
-  const [existe] = await sql`SELECT id FROM revista_pagadores WHERE congregacao_id = ${cid} AND lower(nome) = lower(${nome}) LIMIT 1`
+  // Evita duplicar a mesma pessoa digitada de novo. Mesmo nome com cargo ou
+  // telefone diferente é tratado como outra pessoa.
+  const digitos = (telefone ?? '').replace(/\D/g, '')
+  const [existe] = await sql`
+    SELECT id FROM revista_pagadores
+    WHERE congregacao_id = ${cid} AND lower(nome) = lower(${nome})
+      AND cargo IS NOT DISTINCT FROM ${cargo}
+      AND (${digitos} = '' OR telefone IS NULL OR regexp_replace(telefone, '\D', '', 'g') = ${digitos})
+    LIMIT 1
+  `
   if (existe) {
     if (telefone) await sql`UPDATE revista_pagadores SET telefone = ${telefone} WHERE id = ${existe.id}`
     return existe.id
   }
-  const [r] = await sql`INSERT INTO revista_pagadores (congregacao_id, nome, telefone) VALUES (${cid}, ${nome}, ${telefone}) RETURNING id`
+  const [r] = await sql`INSERT INTO revista_pagadores (congregacao_id, nome, telefone, cargo) VALUES (${cid}, ${nome}, ${telefone}, ${cargo}) RETURNING id`
   return r.id
 }
 
@@ -312,7 +322,7 @@ export async function salvarItem(pedidoId: string, dados: {
   livro_apoio?: boolean
   pagador_id?: string | null
   /** Pagador fora da EBD: com id atualiza o cadastro dele, sem id cadastra um novo */
-  pagador_externo?: { id?: string | null; nome: string; telefone?: string | null } | null
+  pagador_externo?: { id?: string | null; nome: string; telefone?: string | null; cargo?: string | null } | null
 }): Promise<Resultado<{ id: string }>> {
   try {
     const { cid } = await exigirModulo('revistas', 'editar')

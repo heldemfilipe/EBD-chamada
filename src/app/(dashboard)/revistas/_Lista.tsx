@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AlertTriangle, Archive, ChevronDown, ChevronsDownUp, ChevronsUpDown, Edit, Plus, Trash2, UserPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { TIPOS_REVISTA, nomeDoItem, temLivroExtra, type ItemRevista, type PagadorExterno, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
+import { TIPOS_REVISTA, nomeComCargo, nomeDoItem, temLivroExtra, type ItemRevista, type PagadorExterno, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
 import { SEM_TURMA, foraDaFaixa } from './_tipos'
 
 const COR_TIPO: Record<TipoRevista, string> = {
@@ -116,7 +116,7 @@ export function ListaRevistas({ itens, turmas, externos, podeEditar, filtrando, 
                       {g.itens.map(item => {
                         const pagadorItem = item.pagador_id ? porId.get(item.pagador_id) : null
                         const pagadorExt = item.pagador_externo_id ? externoPorId.get(item.pagador_externo_id) : null
-                        const pagador = pagadorExt?.nome ?? (pagadorItem ? nomeDoItem(pagadorItem) : null)
+                        const pagador = pagadorExt ? nomeComCargo(pagadorExt) : pagadorItem ? nomeDoItem(pagadorItem) : null
                         const idadeFora = foraDaFaixa(item, g.turma ?? undefined)
                         const reserva = item.origem === 'reserva'
                         return (

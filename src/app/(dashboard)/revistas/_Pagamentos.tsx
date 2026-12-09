@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CheckCheck, MessageCircle, PhoneOff, Search, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeDoItem, precoDoItem, temLivroExtra,
+  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeComCargo, nomeDoItem, precoDoItem, temLivroExtra,
   type ConfigRevista, type ItemRevista, type PagadorExterno, type Pedido, type TurmaRevista,
 } from '@/lib/revistas'
 import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
@@ -20,6 +20,7 @@ export interface Pagador {
   nome: string
   telefone: string | null
   externo: boolean
+  cargo?: string | null
 }
 
 export interface GrupoPagamento {
@@ -49,7 +50,7 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
     const r = raiz(item)
     const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
     const p: Pagador = ext
-      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true }
+      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true, cargo: ext.cargo }
       : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
@@ -85,7 +86,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
 
   const visiveis = grupos
     .filter(g => filtro === 'todos' || (filtro === 'aberto' ? g.aberto > 0 : g.aberto === 0))
-    .filter(g => !termo || g.pagador.nome.toLowerCase().includes(termo) || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
+    .filter(g => !termo || nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null }).toLowerCase().includes(termo) || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
     .sort((a, b) => (b.aberto > 0 ? 1 : 0) - (a.aberto > 0 ? 1 : 0) || a.pagador.nome.localeCompare(b.pagador.nome))
 
   const contagem = {
@@ -152,6 +153,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">
                         {g.pagador.nome}
+                        {g.pagador.cargo && <span className="ml-1.5 text-xs font-normal text-primary">{g.pagador.cargo}</span>}
                         {g.pagador.externo && <span className="ml-1.5 text-[10px] font-normal rounded-full border px-1.5 py-0.5 text-sky-600 align-middle">fora da EBD</span>}
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -218,7 +220,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
       <CobrarDialog
         open={!!cobranca}
         onClose={() => setCobranca(null)}
-        nome={cobranca?.pagador.nome ?? ''}
+        nome={cobranca ? nomeComCargo({ nome: cobranca.pagador.nome, cargo: cobranca.pagador.cargo ?? null }) : ''}
         telefone={cobranca?.pagador.telefone ?? null}
         mensagem={cobranca ? mensagem(cobranca) : ''}
       />

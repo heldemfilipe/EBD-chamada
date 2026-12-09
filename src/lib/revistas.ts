@@ -61,6 +61,7 @@ export interface PagadorExterno {
   id: string
   nome: string
   telefone: string | null
+  cargo: string | null
 }
 
 export interface Categoria {
@@ -128,6 +129,9 @@ export function precoDoItem(item: Pick<ItemRevista, 'tipo' | 'quantidade' | 'liv
   const livro = temLivroExtra(item) ? precos.livro_apoio : 0
   return ((precos[item.tipo] ?? 0) + livro) * item.quantidade
 }
+
+/** Nome do pagador fora da EBD com o cargo, para diferenciar quem tem o mesmo nome */
+export const nomeComCargo = (p: { nome: string; cargo: string | null }) => (p.cargo ? `${p.nome} (${p.cargo})` : p.nome)
 
 export const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 

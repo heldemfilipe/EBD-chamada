@@ -22,6 +22,9 @@ import {
 import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { toast } from '@/lib/toast'
 import { SEM_TURMA, type DadosRevistas } from './_tipos'
+import { CARGOS } from '@/lib/constants'
+
+const SEM_CARGO = '__sem_cargo__'
 
 function Rodape({ salvando, onCancelar, onSalvar, rotulo = 'Salvar', desabilitado }: {
   salvando: boolean; onCancelar: () => void; onSalvar: () => void; rotulo?: string; desabilitado?: boolean
@@ -192,7 +195,7 @@ export function PrecosDialog({ open, onClose, pedido, onSalvo }: {
 type EscolhaPagador =
   | { tipo: 'propria' }
   | { tipo: 'item'; id: string }
-  | { tipo: 'externo'; id: string | null; nome: string; telefone: string }
+  | { tipo: 'externo'; id: string | null; nome: string; telefone: string; cargo: string }
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -234,7 +237,16 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
         </div>
         <Input value={valor.nome} placeholder="Nome" onChange={e => onChange({ ...valor, nome: e.target.value })} />
         <Input value={valor.telefone} placeholder="Telefone (WhatsApp)" onChange={e => onChange({ ...valor, telefone: e.target.value })} />
-        <p className="text-[11px] text-muted-foreground">Só para a cobrança: não entra na lista da EBD, na chamada nem nas revistas.</p>
+        <Select value={valor.cargo || SEM_CARGO} onValueChange={v => onChange({ ...valor, cargo: v === SEM_CARGO ? '' : v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={SEM_CARGO}>Sem cargo</SelectItem>
+            {CARGOS.map(c => <SelectItem key={c.label} value={c.label}>{c.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <p className="text-[11px] text-muted-foreground">
+          Só para a cobrança: não entra na lista da EBD, na chamada nem nas revistas. O cargo ajuda a diferenciar quem tem o mesmo nome.
+        </p>
       </div>
     )
   }
@@ -262,19 +274,22 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
           ))}
           {listaExternos.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Fora da EBD</p>}
           {listaExternos.map(e => (
-            <OpcaoPagador key={e.id} onSelect={() => escolher({ tipo: 'externo', id: e.id, nome: e.nome, telefone: e.telefone ?? '' })}>
-              {e.nome}{e.telefone && <span className="text-xs text-muted-foreground"> · {e.telefone}</span>}
+            <OpcaoPagador key={e.id} onSelect={() => escolher({ tipo: 'externo', id: e.id, nome: e.nome, telefone: e.telefone ?? '', cargo: e.cargo ?? '' })}>
+              {e.nome}
+              {e.cargo && <span className="text-xs text-primary"> · {e.cargo}</span>}
+              {e.telefone && <span className="text-xs text-muted-foreground"> · {e.telefone}</span>}
             </OpcaoPagador>
           ))}
-          {busca.trim() && !existeIgual && (
-            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: busca.trim(), telefone: '' })}>
+          {busca.trim() && (
+            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: busca.trim(), telefone: '', cargo: '' })}>
               <span className="inline-flex items-center gap-1.5 text-primary">
-                <Plus className="h-3.5 w-3.5" />Cadastrar &quot;{busca.trim()}&quot; (fora da EBD)
+                <Plus className="h-3.5 w-3.5" />
+                {existeIgual ? <>Cadastrar outra pessoa chamada &quot;{busca.trim()}&quot;</> : <>Cadastrar &quot;{busca.trim()}&quot; (fora da EBD)</>}
               </span>
             </OpcaoPagador>
           )}
           {!busca.trim() && (
-            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: '', telefone: '' })}>
+            <OpcaoPagador onSelect={() => escolher({ tipo: 'externo', id: null, nome: '', telefone: '', cargo: '' })}>
               <span className="inline-flex items-center gap-1.5 text-primary">
                 <Plus className="h-3.5 w-3.5" />Cadastrar pagador fora da EBD
               </span>
@@ -336,7 +351,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setLivro(item?.livro_apoio ?? false)
     const ext = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
     setPagador(
-      ext ? { tipo: 'externo', id: ext.id, nome: ext.nome, telefone: ext.telefone ?? '' }
+      ext ? { tipo: 'externo', id: ext.id, nome: ext.nome, telefone: ext.telefone ?? '', cargo: ext.cargo ?? '' }
         : item?.pagador_id ? { tipo: 'item', id: item.pagador_id }
         : { tipo: 'propria' },
     )
@@ -373,7 +388,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       livro_apoio: tipo !== 'livro_apoio' && livro,
       pagador_id: origem !== 'reserva' && pagador.tipo === 'item' ? pagador.id : null,
       pagador_externo: origem !== 'reserva' && pagador.tipo === 'externo'
-        ? { id: pagador.id, nome: pagador.nome, telefone: pagador.telefone }
+        ? { id: pagador.id, nome: pagador.nome, telefone: pagador.telefone, cargo: pagador.cargo || null }
         : null,
     })
     setSalvando(false)
