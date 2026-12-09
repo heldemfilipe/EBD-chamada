@@ -415,7 +415,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       cargo: origem === 'avulso' ? cargo || null : null,
       turma_id: turma === SEM_TURMA ? null : turma,
       tipo,
-      quantidade: origem === 'reserva' ? Number(quantidade) : 1,
+      quantidade: origem === 'reserva' || origem === 'avulso' ? Number(quantidade) : 1,
       livro_apoio: tipo !== 'livro_apoio' && livro,
       pagador_id: origem !== 'reserva' && pagador.tipo === 'item' ? pagador.id : null,
       pagador_externo: origem !== 'reserva' && pagador.tipo === 'externo'
@@ -541,12 +541,18 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             </label>
           )}
 
-          {origem === 'reserva' ? (
+          {(origem === 'reserva' || origem === 'avulso') && (
             <div className="space-y-1.5">
               <Label>Quantidade</Label>
               <Input type="number" min={1} value={quantidade} onChange={e => setQuantidade(e.target.value)} className="w-28" />
+              {origem === 'avulso' && Number(quantidade) > 1 && (
+                <p className="text-xs text-muted-foreground">
+                  {quantidade} revistas iguais para a mesma pessoa{livro && tipo !== 'livro_apoio' ? `, cada uma com livro de apoio` : ''}. A cobrança soma todas.
+                </p>
+              )}
             </div>
-          ) : (
+          )}
+          {origem !== 'reserva' && (
             <div className="space-y-1.5">
               <Label>Quem paga</Label>
               <PagadorPicker
@@ -566,7 +572,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             </div>
           )}
         </div>
-        <Rodape salvando={salvando} onCancelar={onClose} onSalvar={salvar} desabilitado={invalido} />
+        <Rodape salvando={salvando} onCancelar={onClose} onSalvar={salvar} desabilitado={invalido || !(Number(quantidade) >= 1)} />
       </DialogContent>
     </Dialog>
   )

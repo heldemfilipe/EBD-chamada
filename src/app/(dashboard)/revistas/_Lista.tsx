@@ -126,6 +126,7 @@ export function ListaRevistas({ itens, turmas, externos, podeEditar, filtrando, 
                                 {item.origem === 'avulso' && <span title="Pessoa avulsa (não frequenta a EBD)"><UserPlus className="h-3 w-3 text-sky-600 flex-shrink-0" /></span>}
                                 {reserva && <span title="Reserva para alunos novos"><Archive className="h-3 w-3 text-muted-foreground flex-shrink-0" /></span>}
                                 <span className={cn('truncate', reserva && 'italic text-muted-foreground')}>{nomeExibicao(item)}</span>
+                                {!reserva && item.quantidade > 1 && <span title={`${item.quantidade} revistas`} className="text-[10px] font-semibold rounded bg-primary/15 text-primary px-1 flex-shrink-0">×{item.quantidade}</span>}
                                 {idadeFora !== null && (
                                   <span title={`${idadeFora} anos: fora da faixa etária desta turma`} className="inline-flex items-center gap-0.5 text-[10px] text-amber-600 flex-shrink-0">
                                     <AlertTriangle className="h-3 w-3" />{idadeFora}a

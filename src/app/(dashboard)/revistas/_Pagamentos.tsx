@@ -122,7 +122,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
       nome: g.pagador.nome,
       itens: abertos.flatMap(i => {
         const turma = i.turma_id ? turmaNome.get(i.turma_id) : null
-        const nome = `${nomeExibicao(i)}${turma ? ` (${turma})` : ''}`
+        const nome = `${i.quantidade > 1 ? `${i.quantidade}× ` : ''}${nomeExibicao(i)}${turma ? ` (${turma})` : ''}`
         const revista = { descricao: `${nome} — ${i.tipo === 'livro_apoio' ? 'Livro de apoio' : TIPOS_REVISTA.find(t => t.id === i.tipo)?.label}`, valor: precoDoItem({ ...i, livro_apoio: false }, pedido.precos) }
         return temLivroExtra(i)
           ? [revista, { descricao: `${nome} — Livro de apoio`, valor: pedido.precos.livro_apoio * i.quantidade }]
@@ -224,7 +224,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                       <li key={i.id} className="flex items-center gap-2 text-sm">
                         <Checkbox checked={i.pago} disabled={!podeEditar} onCheckedChange={v => onAtualizar(i, { pago: v === true })} aria-label="Pago" />
                         <span className={cn('flex-1 min-w-0 truncate', i.pago && 'line-through text-muted-foreground')}>
-                          {nomeExibicao(i)} <span className="text-xs text-muted-foreground">· {tipoLabel(i)}{i.turma_id && turmaNome.get(i.turma_id) ? ` · ${turmaNome.get(i.turma_id)}` : ''}</span>
+                          {i.quantidade > 1 && <span className="font-semibold text-primary">{i.quantidade}× </span>}{nomeExibicao(i)} <span className="text-xs text-muted-foreground">· {tipoLabel(i)}{i.turma_id && turmaNome.get(i.turma_id) ? ` · ${turmaNome.get(i.turma_id)}` : ''}</span>
                         </span>
                         <span className="text-xs tabular-nums text-muted-foreground">{moeda(precoDoItem(i, pedido.precos))}</span>
                       </li>
