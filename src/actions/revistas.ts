@@ -83,7 +83,8 @@ export async function buscarRevistas(pedidoId?: string | null) {
           WHEN rp.professor_id IS NOT NULL THEN 'prof:' || rp.professor_id
           WHEN a.responsavel LIKE 'professor:%' THEN 'prof:' || substr(a.responsavel, 11)
           WHEN rp.aluno_id IS NOT NULL THEN 'aluno:' || rp.aluno_id
-          ELSE 'ext:' || rp.id
+          -- Mesma chave da pessoa avulsa (nome + cargo): é a mesma pessoa na cobrança
+          ELSE 'nome:' || lower(trim(rp.nome)) || COALESCE('|' || NULLIF(rp.cargo, ''), '')
         END AS pessoa
       FROM revista_pagadores rp
       LEFT JOIN alunos a ON a.id = rp.aluno_id
@@ -402,7 +403,7 @@ export async function salvarItem(pedidoId: string, dados: {
 
     const nome = (dados.nome ?? '').trim().slice(0, 120) || null
     if (dados.origem === 'avulso' && !nome) return { success: false, error: 'Informe o nome da pessoa.' }
-    const telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
+    let telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
     const cargo = dados.origem === 'avulso' && dados.cargo && CARGOS.some(c => c.label === dados.cargo) ? dados.cargo : null
     const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
     let pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
@@ -411,7 +412,15 @@ export async function salvarItem(pedidoId: string, dados: {
       pagadorExterno = await pagadorDoCadastro(cid, dados.pagador_cadastro)
       pagador = null
     } else if (dados.origem !== 'reserva' && dados.pagador_externo) {
-      pagadorExterno = await salvarPagadorExterno(cid, dados.pagador_externo)
+      const ext = dados.pagador_externo
+      const mesmaPessoa = dados.origem === 'avulso' && !!nome &&
+        ext.nome.trim().toLowerCase() === nome.toLowerCase() && (ext.cargo || null) === cargo
+      if (mesmaPessoa) {
+        // Avulso pagando "fora da EBD" com o mesmo nome e cargo é ele mesmo: paga a própria
+        if (!telefone && ext.telefone?.trim()) telefone = ext.telefone.trim().slice(0, 30)
+      } else {
+        pagadorExterno = await salvarPagadorExterno(cid, ext)
+      }
       pagador = null
     }
     const livro = dados.tipo !== 'livro_apoio' && !!dados.livro_apoio

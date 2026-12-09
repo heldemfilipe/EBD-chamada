@@ -15,7 +15,7 @@ import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { CobrarDialog } from './_Dialogos'
 
 export interface Pagador {
-  /** chave da pessoa (da lista ou do cadastro) ou "ext:<id>" (fora da EBD) */
+  /** chave da pessoa (da lista ou do cadastro) (fora da EBD: nome + cargo, igual à pessoa avulsa) */
   id: string
   nome: string
   telefone: string | null

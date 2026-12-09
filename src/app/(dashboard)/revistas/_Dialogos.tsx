@@ -368,7 +368,12 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
     setLivro(item?.livro_apoio ?? false)
-    const ext = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
+    const ext0 = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
+    // Avulso com pagador "fora da EBD" de mesmo nome e cargo é a própria pessoa
+    const ehEle = !!ext0 && item?.origem === 'avulso' && !ext0.aluno_id && !ext0.professor_id &&
+      ext0.nome.trim().toLowerCase() === (item.nome ?? '').trim().toLowerCase() && (ext0.cargo ?? null) === (item.cargo ?? null)
+    const ext = ehEle ? null : ext0
+    if (ehEle && !item?.telefone && ext0?.telefone) setTelefone(ext0.telefone)
     setPagador(
       ext && (ext.aluno_id || ext.professor_id)
         ? { tipo: 'cadastro', origem: ext.professor_id ? 'professor' : 'aluno', id: (ext.professor_id ?? ext.aluno_id)!, nome: nomeComCargo(ext) }
