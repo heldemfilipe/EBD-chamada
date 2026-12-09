@@ -103,13 +103,13 @@ export async function buscarRevistas(pedidoId?: string | null) {
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
           NULLIF(i.telefone, '') AS telefone_pedido,
           COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento,
-          NULLIF(COALESCE(a.cargo, p.cargo), '') AS cargo,
+          COALESCE(NULLIF(i.cargo, ''), NULLIF(a.cargo, ''), NULLIF(p.cargo, '')) AS cargo,
           -- Mesma pessoa em várias linhas (ex.: professor em 4 turmas, ou professor que também é aluno)
           CASE
             WHEN i.professor_id IS NOT NULL THEN 'prof:' || i.professor_id
             WHEN a.responsavel LIKE 'professor:%' THEN 'prof:' || substr(a.responsavel, 11)
             WHEN i.aluno_id IS NOT NULL THEN 'aluno:' || i.aluno_id
-            WHEN i.origem = 'avulso' AND NULLIF(trim(i.nome), '') IS NOT NULL THEN 'nome:' || lower(trim(i.nome))
+            WHEN i.origem = 'avulso' AND NULLIF(trim(i.nome), '') IS NOT NULL THEN 'nome:' || lower(trim(i.nome)) || COALESCE('|' || NULLIF(i.cargo, ''), '')
             ELSE 'item:' || i.id
           END AS pessoa
         FROM revista_itens i
@@ -231,8 +231,8 @@ export async function criarPedido(dados: {
         const mapa = new Map<string, string>()
         for (const a of antigos) {
           const [n] = await tx`
-            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_externo_id)
-            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.tipo}, ${a.quantidade}, ${!!a.livro_apoio}, ${a.pagador_externo_id ?? null})
+            INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, cargo, tipo, quantidade, livro_apoio, pagador_externo_id)
+            VALUES (${novo.id}, ${a.turma_id}, ${a.origem}, ${a.aluno_id}, ${a.professor_id}, ${a.nome}, ${a.telefone}, ${a.cargo ?? null}, ${a.tipo}, ${a.quantidade}, ${!!a.livro_apoio}, ${a.pagador_externo_id ?? null})
             RETURNING id
           `
           mapa.set(a.id, n.id)
@@ -369,6 +369,8 @@ export async function salvarItem(pedidoId: string, dados: {
   professor_id?: string | null
   nome?: string | null
   telefone?: string | null
+  /** Cargo eclesiástico (só pessoa avulsa) */
+  cargo?: string | null
   tipo: TipoRevista
   quantidade?: number
   livro_apoio?: boolean
@@ -401,6 +403,7 @@ export async function salvarItem(pedidoId: string, dados: {
     const nome = (dados.nome ?? '').trim().slice(0, 120) || null
     if (dados.origem === 'avulso' && !nome) return { success: false, error: 'Informe o nome da pessoa.' }
     const telefone = (dados.telefone ?? '').trim().slice(0, 30) || null
+    const cargo = dados.origem === 'avulso' && dados.cargo && CARGOS.some(c => c.label === dados.cargo) ? dados.cargo : null
     const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
     let pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
     let pagadorExterno: string | null = null
@@ -416,7 +419,7 @@ export async function salvarItem(pedidoId: string, dados: {
     if (dados.id) {
       const [r] = await sql`
         UPDATE revista_itens SET turma_id = ${dados.turma_id}, origem = ${dados.origem},
-          aluno_id = ${alunoId}, professor_id = ${professorId}, nome = ${nome}, telefone = ${telefone},
+          aluno_id = ${alunoId}, professor_id = ${professorId}, nome = ${nome}, telefone = ${telefone}, cargo = ${cargo},
           tipo = ${dados.tipo}, quantidade = ${quantidade}, livro_apoio = ${livro}, pagador_id = ${pagador}, pagador_externo_id = ${pagadorExterno}
         WHERE id = ${dados.id} AND pedido_id = ${pedidoId}
         RETURNING id
@@ -425,8 +428,8 @@ export async function salvarItem(pedidoId: string, dados: {
       return { success: true, id: r.id }
     }
     const [r] = await sql`
-      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, tipo, quantidade, livro_apoio, pagador_id, pagador_externo_id)
-      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${dados.tipo}, ${quantidade}, ${livro}, ${pagador}, ${pagadorExterno})
+      INSERT INTO revista_itens (pedido_id, turma_id, origem, aluno_id, professor_id, nome, telefone, cargo, tipo, quantidade, livro_apoio, pagador_id, pagador_externo_id)
+      VALUES (${pedidoId}, ${dados.turma_id}, ${dados.origem}, ${alunoId}, ${professorId}, ${nome}, ${telefone}, ${cargo}, ${dados.tipo}, ${quantidade}, ${livro}, ${pagador}, ${pagadorExterno})
       RETURNING id
     `
     return { success: true, id: r.id }

@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS revista_itens (
 CREATE INDEX IF NOT EXISTS idx_revista_itens_pedido ON revista_itens(pedido_id);
 -- Para quem já rodou a primeira versão deste script
 ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS livro_apoio BOOLEAN NOT NULL DEFAULT FALSE;
+-- Cargo eclesiástico da pessoa avulsa (aluno/professor usam o do cadastro)
+ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS cargo TEXT;
 
 -- ─── 4b. Pagadores fora da EBD (ex.: o pai de uma aluna) ────────────────────
 -- Só para cobrança: não entram em alunos, turmas, chamada nem na lista de revistas.

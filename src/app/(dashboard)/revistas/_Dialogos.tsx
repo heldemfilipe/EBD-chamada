@@ -344,6 +344,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const [professorId, setProfessorId] = useState('')
   const [nome, setNome] = useState('')
   const [telefone, setTelefone] = useState('')
+  const [cargo, setCargo] = useState('')
   const [turma, setTurma] = useState(SEM_TURMA)
   const [tipo, setTipo] = useState<TipoRevista>('aluno')
   const [quantidade, setQuantidade] = useState('1')
@@ -362,6 +363,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setNome(item && (item.origem === 'avulso' || item.origem === 'reserva') ? item.nome ?? '' : '')
     // Avulso: telefone dele. Aluno/professor: só o telefone extra para a cobrança (o do cadastro não muda)
     setTelefone(item?.origem === 'avulso' ? item.telefone ?? '' : item?.telefone_pedido ?? '')
+    setCargo(item?.origem === 'avulso' ? item.cargo ?? '' : '')
     setTurma(item ? item.turma_id ?? SEM_TURMA : turmaInicial ?? SEM_TURMA)
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
@@ -405,6 +407,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       professor_id: origem === 'professor' ? professorId : null,
       nome: origem === 'avulso' || origem === 'reserva' ? nome : null,
       telefone: origem === 'reserva' ? null : telefone,
+      cargo: origem === 'avulso' ? cargo || null : null,
       turma_id: turma === SEM_TURMA ? null : turma,
       tipo,
       quantidade: origem === 'reserva' ? Number(quantidade) : 1,
@@ -476,6 +479,18 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             <div className="space-y-1.5">
               <Label>Telefone (WhatsApp)</Label>
               <Input value={telefone} onChange={e => setTelefone(e.target.value)} placeholder="(11) 99999-9999" />
+            </div>
+          )}
+          {origem === 'avulso' && (
+            <div className="space-y-1.5">
+              <Label>Cargo eclesiástico</Label>
+              <Select value={cargo || SEM_CARGO} onValueChange={v => setCargo(v === SEM_CARGO ? '' : v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SEM_CARGO}>Sem cargo</SelectItem>
+                  {CARGOS.map(c => <SelectItem key={c.label} value={c.label}>{c.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           )}
           {(origem === 'aluno' || origem === 'professor') && (
