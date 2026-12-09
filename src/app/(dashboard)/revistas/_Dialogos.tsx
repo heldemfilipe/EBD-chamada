@@ -336,6 +336,8 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
   const [livro, setLivro] = useState(false)
   const [pagador, setPagador] = useState<EscolhaPagador>({ tipo: 'propria' })
   const [salvando, setSalvando] = useState(false)
+  // Telefone que vem do cadastro (quando não há um telefone só do pedido)
+  const telefoneCadastro = item && !item.telefone_pedido && item.origem === origem ? item.telefone : null
 
   useEffect(() => {
     if (!open) return
@@ -344,7 +346,8 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setProfessorId(item?.professor_id ?? '')
     // Nome/telefone do cadastro não são gravados no item — só os avulsos
     setNome(item && (item.origem === 'avulso' || item.origem === 'reserva') ? item.nome ?? '' : '')
-    setTelefone(item?.origem === 'avulso' ? item.telefone ?? '' : '')
+    // Avulso: telefone dele. Aluno/professor: só o telefone extra para a cobrança (o do cadastro não muda)
+    setTelefone(item?.origem === 'avulso' ? item.telefone ?? '' : item?.telefone_pedido ?? '')
     setTurma(item ? item.turma_id ?? SEM_TURMA : turmaInicial ?? SEM_TURMA)
     setTipo(item?.tipo ?? 'aluno')
     setQuantidade(String(item?.quantidade ?? 1))
@@ -381,7 +384,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       aluno_id: origem === 'aluno' ? alunoId : null,
       professor_id: origem === 'professor' ? professorId : null,
       nome: origem === 'avulso' || origem === 'reserva' ? nome : null,
-      telefone: origem === 'avulso' ? telefone : null,
+      telefone: origem === 'reserva' ? null : telefone,
       turma_id: turma === SEM_TURMA ? null : turma,
       tipo,
       quantidade: origem === 'reserva' ? Number(quantidade) : 1,
@@ -452,6 +455,19 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
             <div className="space-y-1.5">
               <Label>Telefone (WhatsApp)</Label>
               <Input value={telefone} onChange={e => setTelefone(e.target.value)} placeholder="(11) 99999-9999" />
+            </div>
+          )}
+          {(origem === 'aluno' || origem === 'professor') && (
+            <div className="space-y-1.5">
+              <Label>Telefone para a cobrança (opcional)</Label>
+              <Input
+                value={telefone}
+                onChange={e => setTelefone(e.target.value)}
+                placeholder={telefoneCadastro ? `Do cadastro: ${telefoneCadastro}` : 'Sem telefone no cadastro'}
+              />
+              <p className="text-xs text-muted-foreground">
+                Usado só no WhatsApp da cobrança deste pedido. O cadastro do {origem === 'aluno' ? 'aluno' : 'professor'} não muda.
+              </p>
             </div>
           )}
 

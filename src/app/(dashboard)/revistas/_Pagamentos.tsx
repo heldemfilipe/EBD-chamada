@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CheckCheck, MessageCircle, PhoneOff, Search, Undo2 } from 'lucide-react'
+import { CheckCheck, Loader2, MessageCircle, Pencil, Phone, PhoneOff, Search, Undo2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeComCargo, nomeDoItem, precoDoItem, temLivroExtra,
@@ -21,6 +21,8 @@ export interface Pagador {
   telefone: string | null
   externo: boolean
   cargo?: string | null
+  /** Onde gravar o telefone para a cobrança */
+  alvo: { externoId: string } | { itemId: string }
 }
 
 export interface GrupoPagamento {
@@ -50,8 +52,8 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
     const r = raiz(item)
     const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
     const p: Pagador = ext
-      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true, cargo: ext.cargo }
-      : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false }
+      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true, cargo: ext.cargo, alvo: { externoId: ext.id } }
+      : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false, alvo: { itemId: r.id } }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
     g.itens.push(item)
@@ -66,7 +68,7 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
   return Array.from(grupos.values())
 }
 
-export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar, onAtualizar, onMarcarGrupo }: {
+export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar, onAtualizar, onMarcarGrupo, onTelefone }: {
   itens: ItemRevista[]
   externos: PagadorExterno[]
   pedido: Pedido
@@ -75,10 +77,21 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
   podeEditar: boolean
   onAtualizar: (item: ItemRevista, patch: { pago: boolean }) => void
   onMarcarGrupo: (ids: string[], pago: boolean) => void
+  onTelefone: (alvo: Pagador['alvo'], telefone: string) => Promise<boolean>
 }) {
   const [filtro, setFiltro] = useState<'aberto' | 'pago' | 'todos'>('aberto')
   const [busca, setBusca] = useState('')
   const [cobranca, setCobranca] = useState<GrupoPagamento | null>(null)
+  const [editandoTel, setEditandoTel] = useState<{ id: string; valor: string } | null>(null)
+  const [salvandoTel, setSalvandoTel] = useState(false)
+
+  async function salvarTelefone(g: GrupoPagamento) {
+    if (!editandoTel) return
+    setSalvandoTel(true)
+    const ok = await onTelefone(g.pagador.alvo, editandoTel.valor)
+    setSalvandoTel(false)
+    if (ok) setEditandoTel(null)
+  }
 
   const turmaNome = new Map(turmas.map(t => [t.id, t.nome]))
   const grupos = useMemo(() => agruparPorPagador(itens, pedido, externos), [itens, pedido, externos])
@@ -159,6 +172,36 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                       <p className="text-xs text-muted-foreground">
                         {g.itens.length} revista{g.itens.length > 1 ? 's' : ''} · total {moeda(g.total)}
                       </p>
+                      {editandoTel?.id === g.pagador.id ? (
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          <Input
+                            autoFocus
+                            className="h-8 text-sm"
+                            placeholder="Telefone (WhatsApp)"
+                            value={editandoTel.valor}
+                            onChange={e => setEditandoTel({ id: g.pagador.id, valor: e.target.value })}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') salvarTelefone(g)
+                              if (e.key === 'Escape') setEditandoTel(null)
+                            }}
+                          />
+                          <Button size="sm" className="h-8" disabled={salvandoTel} onClick={() => salvarTelefone(g)}>
+                            {salvandoTel ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => setEditandoTel(null)}><X className="h-4 w-4" /></Button>
+                        </div>
+                      ) : g.pagador.telefone ? (
+                        <p className="text-xs text-muted-foreground mt-0.5 inline-flex items-center gap-1">
+                          <Phone className="h-3 w-3" />{g.pagador.telefone}
+                          {podeEditar && (
+                            <button type="button" title="Alterar o telefone para a cobrança"
+                              onClick={() => setEditandoTel({ id: g.pagador.id, valor: g.pagador.telefone ?? '' })}
+                              className="p-0.5 rounded hover:text-foreground hover:bg-muted">
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          )}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="text-right">
                       {quitado ? (
@@ -194,9 +237,10 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                             <MessageCircle className="h-4 w-4 mr-1.5" />Cobrar no WhatsApp
                           </Button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Cadastre o telefone para cobrar pelo WhatsApp">
-                            <PhoneOff className="h-3.5 w-3.5" />Sem telefone
-                          </span>
+                          <Button size="sm" variant="outline" title="Telefone só para a cobrança: não altera o cadastro"
+                            onClick={() => setEditandoTel({ id: g.pagador.id, valor: '' })}>
+                            <PhoneOff className="h-4 w-4 mr-1.5" />Adicionar telefone
+                          </Button>
                         )
                       )}
                       {quitado ? (

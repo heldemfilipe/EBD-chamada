@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import {
-  atualizarItem, buscarRevistas, excluirItem, excluirPedido, incluirNovosDoCadastro, marcarPagamento,
+  atualizarItem, buscarRevistas, definirTelefonePagamento, excluirItem, excluirPedido, incluirNovosDoCadastro, marcarPagamento,
 } from '@/actions/revistas'
 import { moeda, nomeDoItem, nomeTrimestre, precoDoItem, type ItemRevista } from '@/lib/revistas'
 import { toast } from '@/lib/toast'
@@ -74,6 +74,15 @@ export default function RevistasPage() {
     const res = await marcarPagamento(dados.pedido.id, ids, pago)
     if (!res.success) { toast(res.error, 'error'); recarregar() }
     else toast(pago ? 'Pagamento registrado.' : 'Pagamento desfeito.', 'success')
+  }
+
+  async function salvarTelefonePagamento(alvo: { externoId: string } | { itemId: string }, telefone: string) {
+    if (!dados?.pedido) return false
+    const res = await definirTelefonePagamento(dados.pedido.id, alvo, telefone)
+    if (!res.success) { toast(res.error, 'error'); return false }
+    toast('Telefone salvo para a cobrança.', 'success')
+    await recarregar()
+    return true
   }
 
   async function confirmarExcluirItem() {
@@ -262,6 +271,7 @@ export default function RevistasPage() {
                 podeEditar={podeEditar}
                 onAtualizar={atualizar}
                 onMarcarGrupo={marcarGrupo}
+                onTelefone={salvarTelefonePagamento}
               />
             </TabsContent>
 

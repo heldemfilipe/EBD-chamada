@@ -78,6 +78,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
         SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.livro_apoio, i.recebido, i.pago, i.pagador_id, i.pagador_externo_id,
           COALESCE(NULLIF(i.nome, ''), a.nome, p.nome) AS nome,
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
+          NULLIF(i.telefone, '') AS telefone_pedido,
           COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento,
           -- Mesma pessoa em várias linhas (ex.: professor em 4 turmas, ou professor que também é aluno)
           CASE
@@ -99,7 +100,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     ])
     itens = rows.map(r => ({
       id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
-      nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento, pessoa: r.pessoa,
+      nome: r.nome, telefone: r.telefone, telefone_pedido: r.telefone_pedido, data_nascimento: r.data_nascimento, pessoa: r.pessoa,
       tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id, pagador_externo_id: r.pagador_externo_id,
     }))
     ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))
@@ -411,6 +412,32 @@ export async function atualizarItem(itemId: string, patch: {
       await assertPagador(patch.pagador_id, item.pedido_id, itemId)
       const pagador = patch.pagador_id === itemId ? null : patch.pagador_id
       await sql`UPDATE revista_itens SET pagador_id = ${pagador}, pagador_externo_id = NULL WHERE id = ${itemId}`
+    }
+    return { success: true }
+  } catch (e) {
+    return erro(e)
+  }
+}
+
+/**
+ * Telefone só para a cobrança: no pagador fora da EBD, ou gravado na linha do
+ * pedido (não altera o cadastro do aluno/professor).
+ */
+export async function definirTelefonePagamento(
+  pedidoId: string,
+  alvo: { externoId: string } | { itemId: string },
+  telefone: string,
+): Promise<Resultado> {
+  try {
+    const { cid } = await exigirModulo('revistas', 'editar')
+    await assertPedido(pedidoId, cid)
+    const tel = (telefone ?? '').trim().slice(0, 30) || null
+    if ('externoId' in alvo) {
+      const [r] = await sql`UPDATE revista_pagadores SET telefone = ${tel} WHERE id = ${alvo.externoId} AND congregacao_id = ${cid} RETURNING id`
+      if (!r) return { success: false, error: 'Pagador não encontrado.' }
+    } else {
+      const [r] = await sql`UPDATE revista_itens SET telefone = ${tel} WHERE id = ${alvo.itemId} AND pedido_id = ${pedidoId} RETURNING id`
+      if (!r) return { success: false, error: 'Revista não encontrada.' }
     }
     return { success: true }
   } catch (e) {

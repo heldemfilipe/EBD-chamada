@@ -445,6 +445,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
             'Confira a mensagem (já vem com as revistas e o valor) e clique em **Abrir no WhatsApp**.',
             'Quando a pessoa pagar, clique em **Marcar tudo como pago** ou marque revista por revista.',
           ] },
+          { tipo: 'p', texto: 'Sem telefone? Clique em **Adicionar telefone** no card (ou no lápis ao lado do número para trocar). Esse telefone vale só para a cobrança: o cadastro do aluno ou professor não muda.' },
           { tipo: 'dica', texto: 'Em **Mensagem de cobrança** você muda o texto padrão e cadastra a **chave PIX**, que entra sozinha na mensagem.' },
         ],
       },

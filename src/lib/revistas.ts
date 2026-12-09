@@ -42,6 +42,8 @@ export interface ItemRevista {
   nome: string | null
   /** Telefone do item (avulso) ou do cadastro (aluno/professor) */
   telefone: string | null
+  /** Telefone gravado só neste pedido (para cobrança), sem mexer no cadastro */
+  telefone_pedido: string | null
   data_nascimento: string | null
   tipo: TipoRevista
   quantidade: number
