@@ -52,6 +52,8 @@ export interface ItemRevista {
   pagador_id: string | null
   /** Quem paga é alguém fora da EBD (tabela revista_pagadores) */
   pagador_externo_id: string | null
+  /** Identifica a pessoa (a mesma pessoa pode ter várias linhas: professor em mais de uma turma etc.) */
+  pessoa: string
 }
 
 /** Pagador fora da EBD: só nome e telefone, para a cobrança */

@@ -196,8 +196,10 @@ type EscolhaPagador =
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-function PagadorPicker({ valor, onChange, pessoas, externos, turmaNome }: {
+function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }: {
   valor: EscolhaPagador
+  /** Todas as linhas do pedido (para mostrar o nome de quem já estava escolhido) */
+  todos: ItemRevista[]
   onChange: (v: EscolhaPagador) => void
   pessoas: ItemRevista[]
   externos: PagadorExterno[]
@@ -208,7 +210,7 @@ function PagadorPicker({ valor, onChange, pessoas, externos, turmaNome }: {
 
   const rotulo =
     valor.tipo === 'propria' ? 'A própria pessoa'
-    : valor.tipo === 'item' ? nomeDoItem(pessoas.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1 })
+    : valor.tipo === 'item' ? nomeDoItem(todos.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1 })
     : valor.nome
 
   const termo = semAcento(busca.trim())
@@ -253,7 +255,7 @@ function PagadorPicker({ valor, onChange, pessoas, externos, turmaNome }: {
           </OpcaoPagador>
           {listaPessoas.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Na lista de revistas</p>}
           {listaPessoas.map(p => (
-            <OpcaoPagador key={p.id} ativo={valor.tipo === 'item' && valor.id === p.id} onSelect={() => escolher({ tipo: 'item', id: p.id })}>
+            <OpcaoPagador key={p.id} ativo={valor.tipo === 'item' && todos.find(t => t.id === valor.id)?.pessoa === p.pessoa} onSelect={() => escolher({ tipo: 'item', id: p.id })}>
               {nomeDoItem(p)}
               {p.turma_id && turmaNome.get(p.turma_id) && <span className="text-xs text-muted-foreground"> · {turmaNome.get(p.turma_id)}</span>}
             </OpcaoPagador>
@@ -352,7 +354,9 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     else if (tipo === 'professor') setTipo('aluno')
   }
 
-  const pagadores = dados.itens.filter(i => i.id !== item?.id && i.origem !== 'reserva' && !i.pagador_id && !i.pagador_externo_id)
+  const pagadores = dados.itens.filter((i, idx, todos) =>
+    i.pessoa !== item?.pessoa && i.origem !== 'reserva' && !i.pagador_id && !i.pagador_externo_id &&
+    todos.findIndex(o => o.pessoa === i.pessoa) === idx)
 
   async function salvar() {
     setSalvando(true)
@@ -477,6 +481,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
                 valor={pagador}
                 onChange={setPagador}
                 pessoas={pagadores}
+                todos={dados.itens}
                 externos={dados.pagadoresExternos}
                 turmaNome={new Map(dados.turmas.map(t => [t.id, t.nome]))}
               />

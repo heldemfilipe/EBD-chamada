@@ -439,7 +439,7 @@ export const SECOES_AJUDA: SecaoAjuda[] = [
       {
         titulo: 'Aba Pagamentos e cobrança',
         blocos: [
-          { tipo: 'p', texto: 'Junta as revistas por quem paga, com o total, o que já foi pago e o que está **em aberto**. O filtro **Em aberto** mostra só quem ainda deve.' },
+          { tipo: 'p', texto: 'Junta as revistas por quem paga, com o total, o que já foi pago e o que está **em aberto**. Várias revistas da mesma pessoa (ex.: professor em mais de uma turma) viram **uma cobrança só**. O filtro **Em aberto** mostra só quem ainda deve.' },
           { tipo: 'passos', itens: [
             'Clique em **Cobrar no WhatsApp** na pessoa.',
             'Confira a mensagem (já vem com as revistas e o valor) e clique em **Abrir no WhatsApp**.',

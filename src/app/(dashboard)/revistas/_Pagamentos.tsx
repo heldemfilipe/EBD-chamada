@@ -50,17 +50,18 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
     const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
     const p: Pagador = ext
       ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true }
-      : { id: r.id, nome: nomeDoItem(r), telefone: r.telefone, externo: false }
+      : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
     g.itens.push(item)
+    if (!g.pagador.telefone && !g.pagador.externo && r.telefone) g.pagador.telefone = r.telefone
     g.total += valor
     if (item.pago) g.pago += valor
     else g.aberto += valor
     grupos.set(p.id, g)
   }
   // O próprio pagador primeiro na lista de itens do grupo
-  grupos.forEach(g => g.itens.sort((a, b) => (a.id === g.pagador.id ? -1 : b.id === g.pagador.id ? 1 : 0)))
+  grupos.forEach(g => g.itens.sort((a, b) => (a.pessoa === g.pagador.id ? -1 : b.pessoa === g.pagador.id ? 1 : 0)))
   return Array.from(grupos.values())
 }
 
@@ -104,7 +105,8 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
     return montarMensagemCobranca(config.mensagem_cobranca, {
       nome: g.pagador.nome,
       itens: abertos.flatMap(i => {
-        const nome = nomeDoItem(i)
+        const turma = i.turma_id ? turmaNome.get(i.turma_id) : null
+        const nome = `${nomeDoItem(i)}${turma ? ` (${turma})` : ''}`
         const revista = { descricao: `${nome} — ${i.tipo === 'livro_apoio' ? 'Livro de apoio' : TIPOS_REVISTA.find(t => t.id === i.tipo)?.label}`, valor: precoDoItem({ ...i, livro_apoio: false }, pedido.precos) }
         return temLivroExtra(i)
           ? [revista, { descricao: `${nome} — Livro de apoio`, valor: pedido.precos.livro_apoio * i.quantidade }]

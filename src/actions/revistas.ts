@@ -77,7 +77,15 @@ export async function buscarRevistas(pedidoId?: string | null) {
         SELECT i.id, i.turma_id, i.origem, i.aluno_id, i.professor_id, i.tipo, i.quantidade, i.livro_apoio, i.recebido, i.pago, i.pagador_id, i.pagador_externo_id,
           COALESCE(NULLIF(i.nome, ''), a.nome, p.nome) AS nome,
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
-          COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento
+          COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento,
+          -- Mesma pessoa em várias linhas (ex.: professor em 4 turmas, ou professor que também é aluno)
+          CASE
+            WHEN i.professor_id IS NOT NULL THEN 'prof:' || i.professor_id
+            WHEN a.responsavel LIKE 'professor:%' THEN 'prof:' || substr(a.responsavel, 11)
+            WHEN i.aluno_id IS NOT NULL THEN 'aluno:' || i.aluno_id
+            WHEN i.origem = 'avulso' AND NULLIF(trim(i.nome), '') IS NOT NULL THEN 'nome:' || lower(trim(i.nome))
+            ELSE 'item:' || i.id
+          END AS pessoa
         FROM revista_itens i
         LEFT JOIN alunos a ON a.id = i.aluno_id
         LEFT JOIN professores p ON p.id = i.professor_id
@@ -90,7 +98,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     ])
     itens = rows.map(r => ({
       id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
-      nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento,
+      nome: r.nome, telefone: r.telefone, data_nascimento: r.data_nascimento, pessoa: r.pessoa,
       tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id, pagador_externo_id: r.pagador_externo_id,
     }))
     ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))
