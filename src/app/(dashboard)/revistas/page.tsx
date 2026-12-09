@@ -308,8 +308,8 @@ export default function RevistasPage() {
         description={<>
           Remover <strong>{excluindoItem ? nomeExibicao(excluindoItem) : ''}</strong> deste pedido? O cadastro e a chamada não mudam.
           {pagosPorExcluido > 0 && (
-            <span className="block mt-2 text-amber-600 dark:text-amber-400">
-              Esta pessoa paga {pagosPorExcluido} outra{pagosPorExcluido > 1 ? 's' : ''} revista{pagosPorExcluido > 1 ? 's' : ''}: elas passam a ser cobradas de cada pessoa.
+            <span className="block mt-2 text-muted-foreground">
+              Esta pessoa paga {pagosPorExcluido} outra{pagosPorExcluido > 1 ? 's' : ''} revista{pagosPorExcluido > 1 ? 's' : ''} e continua pagando: só a revista dela sai do pedido.
             </span>
           )}
         </>}

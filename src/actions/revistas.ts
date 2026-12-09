@@ -529,10 +529,42 @@ export async function marcarPagamento(pedidoId: string, itemIds: string[], pago:
 export async function excluirItem(itemId: string): Promise<Resultado> {
   try {
     const { cid } = await exigirModulo('revistas', 'editar')
-    await sql`
-      DELETE FROM revista_itens i USING revista_pedidos p
-      WHERE i.id = ${itemId} AND p.id = i.pedido_id AND p.congregacao_id = ${cid}
+    const [item] = await sql`
+      SELECT i.* FROM revista_itens i
+      JOIN revista_pedidos p ON p.id = i.pedido_id AND p.congregacao_id = ${cid}
+      WHERE i.id = ${itemId}
     `
+    if (!item) return { success: true }
+
+    // Quem paga por outros continua pagando: as revistas dele saem, a cobrança fica
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM revista_itens WHERE pagador_id = ${itemId}`
+    if (n > 0) {
+      // Mesma pessoa em outra linha do pedido (ex.: professor em outra turma)?
+      const [outra] = item.aluno_id || item.professor_id
+        ? await sql`
+            SELECT id FROM revista_itens
+            WHERE pedido_id = ${item.pedido_id} AND id <> ${itemId} AND pagador_id IS NULL AND pagador_externo_id IS NULL
+              AND (aluno_id = ${item.aluno_id} OR professor_id = ${item.professor_id})
+            LIMIT 1`
+        : []
+      if (outra) {
+        await sql`UPDATE revista_itens SET pagador_id = ${outra.id} WHERE pagador_id = ${itemId}`
+      } else {
+        let pagadorId: string
+        if (item.professor_id || item.aluno_id) {
+          pagadorId = await pagadorDoCadastro(cid, item.professor_id
+            ? { origem: 'professor', id: item.professor_id }
+            : { origem: 'aluno', id: item.aluno_id })
+          if (item.telefone) await sql`UPDATE revista_pagadores SET telefone = ${item.telefone} WHERE id = ${pagadorId}`
+        } else {
+          pagadorId = await salvarPagadorExterno(cid, {
+            nome: item.nome || 'Sem nome', telefone: item.telefone, cargo: item.cargo,
+          })
+        }
+        await sql`UPDATE revista_itens SET pagador_id = NULL, pagador_externo_id = ${pagadorId} WHERE pagador_id = ${itemId}`
+      }
+    }
+    await sql`DELETE FROM revista_itens WHERE id = ${itemId}`
     return { success: true }
   } catch (e) {
     return erro(e)
