@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AlertTriangle, Archive, ChevronDown, ChevronsDownUp, ChevronsUpDown, Edit, Plus, Trash2, UserPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { TIPOS_REVISTA, nomeComCargo, nomeDoItem, temLivroExtra, type ItemRevista, type PagadorExterno, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
+import { TIPOS_REVISTA, nomeComCargo, nomeExibicao, temLivroExtra, type ItemRevista, type PagadorExterno, type TipoRevista, type TurmaRevista } from '@/lib/revistas'
 import { SEM_TURMA, foraDaFaixa } from './_tipos'
 
 const COR_TIPO: Record<TipoRevista, string> = {
@@ -116,7 +116,7 @@ export function ListaRevistas({ itens, turmas, externos, podeEditar, filtrando, 
                       {g.itens.map(item => {
                         const pagadorItem = item.pagador_id ? porId.get(item.pagador_id) : null
                         const pagadorExt = item.pagador_externo_id ? externoPorId.get(item.pagador_externo_id) : null
-                        const pagador = pagadorExt ? nomeComCargo(pagadorExt) : pagadorItem ? nomeDoItem(pagadorItem) : null
+                        const pagador = pagadorExt ? nomeComCargo(pagadorExt) : pagadorItem ? nomeExibicao(pagadorItem) : null
                         const idadeFora = foraDaFaixa(item, g.turma ?? undefined)
                         const reserva = item.origem === 'reserva'
                         return (
@@ -125,7 +125,7 @@ export function ListaRevistas({ itens, turmas, externos, podeEditar, filtrando, 
                               <div className="flex items-center gap-1 min-w-0">
                                 {item.origem === 'avulso' && <span title="Pessoa avulsa (não frequenta a EBD)"><UserPlus className="h-3 w-3 text-sky-600 flex-shrink-0" /></span>}
                                 {reserva && <span title="Reserva para alunos novos"><Archive className="h-3 w-3 text-muted-foreground flex-shrink-0" /></span>}
-                                <span className={cn('truncate', reserva && 'italic text-muted-foreground')}>{nomeDoItem(item)}</span>
+                                <span className={cn('truncate', reserva && 'italic text-muted-foreground')}>{nomeExibicao(item)}</span>
                                 {idadeFora !== null && (
                                   <span title={`${idadeFora} anos: fora da faixa etária desta turma`} className="inline-flex items-center gap-0.5 text-[10px] text-amber-600 flex-shrink-0">
                                     <AlertTriangle className="h-3 w-3" />{idadeFora}a

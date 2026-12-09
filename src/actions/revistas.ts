@@ -83,6 +83,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
           COALESCE(NULLIF(i.telefone, ''), a.telefone, p.telefone) AS telefone,
           NULLIF(i.telefone, '') AS telefone_pedido,
           COALESCE(a.data_nascimento, p.data_nascimento) AS data_nascimento,
+          NULLIF(COALESCE(a.cargo, p.cargo), '') AS cargo,
           -- Mesma pessoa em várias linhas (ex.: professor em 4 turmas, ou professor que também é aluno)
           CASE
             WHEN i.professor_id IS NOT NULL THEN 'prof:' || i.professor_id
@@ -103,7 +104,7 @@ export async function buscarRevistas(pedidoId?: string | null) {
     ])
     itens = rows.map(r => ({
       id: r.id, turma_id: r.turma_id, origem: r.origem, aluno_id: r.aluno_id, professor_id: r.professor_id,
-      nome: r.nome, telefone: r.telefone, telefone_pedido: r.telefone_pedido, data_nascimento: r.data_nascimento, pessoa: r.pessoa,
+      nome: r.nome, telefone: r.telefone, telefone_pedido: r.telefone_pedido, data_nascimento: r.data_nascimento, cargo: r.cargo ?? null, pessoa: r.pessoa,
       tipo: r.tipo, quantidade: r.quantidade, livro_apoio: !!r.livro_apoio, recebido: r.recebido, pago: r.pago, pagador_id: r.pagador_id, pagador_externo_id: r.pagador_externo_id,
     }))
     ajustes = ajs.map(a => ({ categoria_id: a.categoria_id, professor: a.professor, aluno: a.aluno, livro_apoio: a.livro_apoio }))

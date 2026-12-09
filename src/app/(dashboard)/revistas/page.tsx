@@ -15,7 +15,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import {
   atualizarItem, buscarRevistas, definirTelefonePagamento, excluirItem, excluirPedido, incluirNovosDoCadastro, marcarPagamento,
 } from '@/actions/revistas'
-import { moeda, nomeDoItem, nomeTrimestre, precoDoItem, type ItemRevista } from '@/lib/revistas'
+import { moeda, nomeExibicao, nomeTrimestre, precoDoItem, type ItemRevista } from '@/lib/revistas'
 import { toast } from '@/lib/toast'
 import type { DadosRevistas } from './_tipos'
 import { ListaRevistas } from './_Lista'
@@ -118,7 +118,7 @@ export default function RevistasPage() {
     if (!dados) return []
     const termo = busca.trim().toLowerCase()
     return dados.itens.filter(i =>
-      (!termo || nomeDoItem(i).toLowerCase().includes(termo)) &&
+      (!termo || nomeExibicao(i).toLowerCase().includes(termo)) &&
       (filtroLista === 'todos' ||
         (filtroLista === 'nao_recebido' && !i.recebido) ||
         (filtroLista === 'nao_pago' && !i.pago && i.origem !== 'reserva')),
@@ -306,7 +306,7 @@ export default function RevistasPage() {
         onOpenChange={v => { if (!v) setExcluindoItem(null) }}
         title="Remover revista"
         description={<>
-          Remover <strong>{excluindoItem ? nomeDoItem(excluindoItem) : ''}</strong> deste pedido? O cadastro e a chamada não mudam.
+          Remover <strong>{excluindoItem ? nomeExibicao(excluindoItem) : ''}</strong> deste pedido? O cadastro e a chamada não mudam.
           {pagosPorExcluido > 0 && (
             <span className="block mt-2 text-amber-600 dark:text-amber-400">
               Esta pessoa paga {pagosPorExcluido} outra{pagosPorExcluido > 1 ? 's' : ''} revista{pagosPorExcluido > 1 ? 's' : ''}: elas passam a ser cobradas de cada pessoa.

@@ -16,7 +16,7 @@ import {
 } from '@/actions/revistas'
 import {
   CATEGORIAS_SUGERIDAS, MENSAGEM_COBRANCA_PADRAO, ORIGEM_LABEL, TIPOS_REVISTA, VARIAVEIS_COBRANCA,
-  montarMensagemCobranca, nomeDoItem, nomeTrimestre, trimestreAtual,
+  montarMensagemCobranca, nomeComCargo, nomeDoItem, nomeExibicao, nomeTrimestre, trimestreAtual,
   type ConfigRevista, type ItemRevista, type OrigemItem, type PagadorExterno, type Pedido, type Precos, type TipoRevista,
 } from '@/lib/revistas'
 import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
@@ -213,13 +213,13 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
 
   const rotulo =
     valor.tipo === 'propria' ? 'A própria pessoa'
-    : valor.tipo === 'item' ? nomeDoItem(todos.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1 })
+    : valor.tipo === 'item' ? nomeExibicao(todos.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1, cargo: null })
     : valor.nome
 
   const termo = semAcento(busca.trim())
   const filtra = (nome: string) => !termo || semAcento(nome).includes(termo)
-  const listaPessoas = pessoas.filter(p => filtra(nomeDoItem(p))).slice(0, 30)
-  const listaExternos = externos.filter(e => filtra(e.nome)).slice(0, 30)
+  const listaPessoas = pessoas.filter(p => filtra(nomeExibicao(p))).slice(0, 30)
+  const listaExternos = externos.filter(e => filtra(nomeComCargo(e))).slice(0, 30)
   const existeIgual = [...pessoas.map(p => nomeDoItem(p)), ...externos.map(e => e.nome)].some(n => semAcento(n) === termo)
 
   const escolher = (v: EscolhaPagador) => { onChange(v); setAberto(false); setBusca('') }
@@ -268,15 +268,14 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
           {listaPessoas.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Na lista de revistas</p>}
           {listaPessoas.map(p => (
             <OpcaoPagador key={p.id} ativo={valor.tipo === 'item' && todos.find(t => t.id === valor.id)?.pessoa === p.pessoa} onSelect={() => escolher({ tipo: 'item', id: p.id })}>
-              {nomeDoItem(p)}
+              {nomeExibicao(p)}
               {p.turma_id && turmaNome.get(p.turma_id) && <span className="text-xs text-muted-foreground"> · {turmaNome.get(p.turma_id)}</span>}
             </OpcaoPagador>
           ))}
           {listaExternos.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Fora da EBD</p>}
           {listaExternos.map(e => (
             <OpcaoPagador key={e.id} onSelect={() => escolher({ tipo: 'externo', id: e.id, nome: e.nome, telefone: e.telefone ?? '', cargo: e.cargo ?? '' })}>
-              {e.nome}
-              {e.cargo && <span className="text-xs text-primary"> · {e.cargo}</span>}
+              {nomeComCargo(e)}
               {e.telefone && <span className="text-xs text-muted-foreground"> · {e.telefone}</span>}
             </OpcaoPagador>
           ))}

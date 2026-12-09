@@ -1,3 +1,5 @@
+import { CARGOS } from '@/lib/constants'
+
 // ─── Pedidos de revista da EBD ───────────────────────────────────────────────
 // Compartilhado entre cliente e servidor: tipos, preços e mensagem de cobrança.
 
@@ -45,6 +47,8 @@ export interface ItemRevista {
   /** Telefone gravado só neste pedido (para cobrança), sem mexer no cadastro */
   telefone_pedido: string | null
   data_nascimento: string | null
+  /** Cargo eclesiástico do cadastro (aluno/professor) */
+  cargo: string | null
   tipo: TipoRevista
   quantidade: number
   /** Leva também o livro de apoio (além da revista de professor/aluno) */
@@ -132,8 +136,16 @@ export function precoDoItem(item: Pick<ItemRevista, 'tipo' | 'quantidade' | 'liv
   return ((precos[item.tipo] ?? 0) + livro) * item.quantidade
 }
 
-/** Nome do pagador fora da EBD com o cargo, para diferenciar quem tem o mesmo nome */
-export const nomeComCargo = (p: { nome: string; cargo: string | null }) => (p.cargo ? `${p.nome} (${p.cargo})` : p.nome)
+/** Nome com a sigla do cargo na frente (ex.: "Pb Natan"), sem repetir se o nome já começa com ela */
+export function nomeComCargo(p: { nome: string; cargo: string | null }): string {
+  const sigla = CARGOS.find(c => c.label === p.cargo)?.sigla
+  if (!sigla || p.nome.toLowerCase().startsWith(`${sigla.toLowerCase()} `)) return p.nome
+  return `${sigla} ${p.nome}`
+}
+
+/** Nome da revista para exibir na tela (com a sigla do cargo) */
+export const nomeExibicao = (item: Pick<ItemRevista, 'nome' | 'origem' | 'quantidade' | 'cargo'>) =>
+  nomeComCargo({ nome: nomeDoItem(item), cargo: item.cargo })
 
 export const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 

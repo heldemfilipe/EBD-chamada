@@ -8,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CheckCheck, Loader2, MessageCircle, Pencil, Phone, PhoneOff, Search, Undo2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeComCargo, nomeDoItem, precoDoItem, temLivroExtra,
+  TIPOS_REVISTA, moeda, montarMensagemCobranca, nomeComCargo, nomeDoItem, nomeExibicao, precoDoItem, temLivroExtra,
   type ConfigRevista, type ItemRevista, type PagadorExterno, type Pedido, type TurmaRevista,
 } from '@/lib/revistas'
 import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
@@ -53,7 +53,7 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
     const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
     const p: Pagador = ext
       ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true, cargo: ext.cargo, alvo: { externoId: ext.id } }
-      : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false, alvo: { itemId: r.id } }
+      : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false, cargo: r.cargo, alvo: { itemId: r.id } }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
     g.itens.push(item)
@@ -99,7 +99,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
 
   const visiveis = grupos
     .filter(g => filtro === 'todos' || (filtro === 'aberto' ? g.aberto > 0 : g.aberto === 0))
-    .filter(g => !termo || nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null }).toLowerCase().includes(termo) || g.itens.some(i => nomeDoItem(i).toLowerCase().includes(termo)))
+    .filter(g => !termo || nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null }).toLowerCase().includes(termo) || g.itens.some(i => nomeExibicao(i).toLowerCase().includes(termo)))
     .sort((a, b) => (b.aberto > 0 ? 1 : 0) - (a.aberto > 0 ? 1 : 0) || a.pagador.nome.localeCompare(b.pagador.nome))
 
   const contagem = {
@@ -120,7 +120,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
       nome: g.pagador.nome,
       itens: abertos.flatMap(i => {
         const turma = i.turma_id ? turmaNome.get(i.turma_id) : null
-        const nome = `${nomeDoItem(i)}${turma ? ` (${turma})` : ''}`
+        const nome = `${nomeExibicao(i)}${turma ? ` (${turma})` : ''}`
         const revista = { descricao: `${nome} — ${i.tipo === 'livro_apoio' ? 'Livro de apoio' : TIPOS_REVISTA.find(t => t.id === i.tipo)?.label}`, valor: precoDoItem({ ...i, livro_apoio: false }, pedido.precos) }
         return temLivroExtra(i)
           ? [revista, { descricao: `${nome} — Livro de apoio`, valor: pedido.precos.livro_apoio * i.quantidade }]
@@ -165,8 +165,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">
-                        {g.pagador.nome}
-                        {g.pagador.cargo && <span className="ml-1.5 text-xs font-normal text-primary">{g.pagador.cargo}</span>}
+                        {nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null })}
                         {g.pagador.externo && <span className="ml-1.5 text-[10px] font-normal rounded-full border px-1.5 py-0.5 text-sky-600 align-middle">fora da EBD</span>}
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -222,7 +221,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                       <li key={i.id} className="flex items-center gap-2 text-sm">
                         <Checkbox checked={i.pago} disabled={!podeEditar} onCheckedChange={v => onAtualizar(i, { pago: v === true })} aria-label="Pago" />
                         <span className={cn('flex-1 min-w-0 truncate', i.pago && 'line-through text-muted-foreground')}>
-                          {nomeDoItem(i)} <span className="text-xs text-muted-foreground">· {tipoLabel(i)}{i.turma_id && turmaNome.get(i.turma_id) ? ` · ${turmaNome.get(i.turma_id)}` : ''}</span>
+                          {nomeExibicao(i)} <span className="text-xs text-muted-foreground">· {tipoLabel(i)}{i.turma_id && turmaNome.get(i.turma_id) ? ` · ${turmaNome.get(i.turma_id)}` : ''}</span>
                         </span>
                         <span className="text-xs tabular-nums text-muted-foreground">{moeda(precoDoItem(i, pedido.precos))}</span>
                       </li>
