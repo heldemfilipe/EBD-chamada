@@ -15,7 +15,7 @@ import { telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { CobrarDialog } from './_Dialogos'
 
 export interface Pagador {
-  /** id do item (pessoa da lista) ou "ext:<id>" (fora da EBD) */
+  /** chave da pessoa (da lista ou do cadastro) ou "ext:<id>" (fora da EBD) */
   id: string
   nome: string
   telefone: string | null
@@ -52,12 +52,13 @@ export function agruparPorPagador(itens: ItemRevista[], pedido: Pedido, externos
     const r = raiz(item)
     const ext = r.pagador_externo_id ? externoPorId.get(r.pagador_externo_id) : null
     const p: Pagador = ext
-      ? { id: `ext:${ext.id}`, nome: ext.nome, telefone: ext.telefone, externo: true, cargo: ext.cargo, alvo: { externoId: ext.id } }
+      // Vinculado ao cadastro usa a chave da pessoa: junta com as revistas dela, se tiver
+      ? { id: ext.pessoa, nome: ext.nome, telefone: ext.telefone, externo: !ext.aluno_id && !ext.professor_id, cargo: ext.cargo, alvo: { externoId: ext.id } }
       : { id: r.pessoa, nome: nomeDoItem(r), telefone: r.telefone, externo: false, cargo: r.cargo, alvo: { itemId: r.id } }
     const g = grupos.get(p.id) ?? { pagador: p, itens: [], total: 0, pago: 0, aberto: 0 }
     const valor = precoDoItem(item, pedido.precos)
     g.itens.push(item)
-    if (!g.pagador.telefone && !g.pagador.externo && r.telefone) g.pagador.telefone = r.telefone
+    if (!g.pagador.telefone && !ext && r.telefone) g.pagador.telefone = r.telefone
     g.total += valor
     if (item.pago) g.pago += valor
     else g.aberto += valor
@@ -166,6 +167,7 @@ export function Pagamentos({ itens, pedido, turmas, config, externos, podeEditar
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">
                         {nomeComCargo({ nome: g.pagador.nome, cargo: g.pagador.cargo ?? null })}
+                        {!g.pagador.externo && !g.itens.some(i => i.pessoa === g.pagador.id) && <span className="ml-1.5 text-[10px] font-normal rounded-full border px-1.5 py-0.5 text-muted-foreground align-middle">sem revista</span>}
                         {g.pagador.externo && <span className="ml-1.5 text-[10px] font-normal rounded-full border px-1.5 py-0.5 text-sky-600 align-middle">fora da EBD</span>}
                       </p>
                       <p className="text-xs text-muted-foreground">

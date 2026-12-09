@@ -84,6 +84,13 @@ ALTER TABLE revista_pagadores ADD COLUMN IF NOT EXISTS cargo TEXT;
 ALTER TABLE revista_itens ADD COLUMN IF NOT EXISTS pagador_externo_id UUID
   REFERENCES revista_pagadores(id) ON DELETE SET NULL;
 
+-- Pagador cadastrado na EBD que não pega revista (ex.: paga a do cônjuge).
+-- Nome, telefone e cargo vêm do cadastro; o telefone daqui só substitui para a cobrança.
+ALTER TABLE revista_pagadores ADD COLUMN IF NOT EXISTS aluno_id UUID REFERENCES alunos(id) ON DELETE SET NULL;
+ALTER TABLE revista_pagadores ADD COLUMN IF NOT EXISTS professor_id UUID REFERENCES professores(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS revista_pagadores_aluno_uk ON revista_pagadores(congregacao_id, aluno_id) WHERE aluno_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS revista_pagadores_professor_uk ON revista_pagadores(congregacao_id, professor_id) WHERE professor_id IS NOT NULL;
+
 -- ─── 5. Ajustes manuais do resumo (números enviados no pedido) ───────────────
 CREATE TABLE IF NOT EXISTS revista_resumo_ajustes (
   pedido_id     UUID NOT NULL REFERENCES revista_pedidos(id) ON DELETE CASCADE,

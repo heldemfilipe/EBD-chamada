@@ -6,7 +6,7 @@ import { CARGOS } from '@/lib/constants'
 import {
   MENSAGEM_COBRANCA_PADRAO, PRECOS_PADRAO, proximoTrimestre, trimestreAtual,
   type AjusteResumo, type Categoria, type ConfigRevista, type ItemRevista, type OrigemItem,
-  type PagadorExterno, type Pedido, type Precos, type TipoRevista, type TurmaRevista,
+  type PagadorExterno, type PessoaCadastro, type Pedido, type Precos, type TipoRevista, type TurmaRevista,
 } from '@/lib/revistas'
 
 type Resultado<T = {}> = ({ success: true } & T) | { success: false; error: string }
@@ -68,9 +68,29 @@ export async function buscarRevistas(pedidoId?: string | null) {
     sql`SELECT id, nome, cor, idade_min, idade_max, revista_categoria_id FROM turmas WHERE ativa = true AND congregacao_id = ${cid} ORDER BY nome`,
     sql`SELECT id, nome, faixa_idade, ordem FROM revista_categorias WHERE congregacao_id = ${cid} ORDER BY ordem, nome`,
     sql`SELECT mensagem_cobranca, chave_pix FROM revista_config WHERE congregacao_id = ${cid}`,
-    sql`SELECT id, nome, turma_id FROM alunos WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
-    sql`SELECT id, nome FROM professores WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
-    sql`SELECT id, nome, telefone, cargo FROM revista_pagadores WHERE congregacao_id = ${cid} ORDER BY lower(nome), cargo NULLS FIRST`,
+    sql`
+      SELECT id, nome, turma_id, telefone, NULLIF(cargo, '') AS cargo,
+        CASE WHEN responsavel LIKE 'professor:%' THEN 'prof:' || substr(responsavel, 11) ELSE 'aluno:' || id END AS pessoa
+      FROM alunos WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome
+    `,
+    sql`SELECT id, nome, telefone, NULLIF(cargo, '') AS cargo, 'prof:' || id AS pessoa FROM professores WHERE ativo = true AND congregacao_id = ${cid} ORDER BY nome`,
+    sql`
+      SELECT rp.id, rp.aluno_id, rp.professor_id,
+        COALESCE(p.nome, a.nome, rp.nome) AS nome,
+        COALESCE(NULLIF(rp.telefone, ''), p.telefone, a.telefone) AS telefone,
+        COALESCE(rp.cargo, NULLIF(p.cargo, ''), NULLIF(a.cargo, '')) AS cargo,
+        CASE
+          WHEN rp.professor_id IS NOT NULL THEN 'prof:' || rp.professor_id
+          WHEN a.responsavel LIKE 'professor:%' THEN 'prof:' || substr(a.responsavel, 11)
+          WHEN rp.aluno_id IS NOT NULL THEN 'aluno:' || rp.aluno_id
+          ELSE 'ext:' || rp.id
+        END AS pessoa
+      FROM revista_pagadores rp
+      LEFT JOIN alunos a ON a.id = rp.aluno_id
+      LEFT JOIN professores p ON p.id = rp.professor_id
+      WHERE rp.congregacao_id = ${cid}
+      ORDER BY lower(COALESCE(p.nome, a.nome, rp.nome)), rp.cargo NULLS FIRST
+    `,
   ])
 
   let itens: ItemRevista[] = []
@@ -125,6 +145,12 @@ export async function buscarRevistas(pedidoId?: string | null) {
     cadastro: {
       alunos: alunos.map(a => ({ id: a.id as string, nome: a.nome as string, turma_id: a.turma_id as string | null })),
       professores: professores.map(p => ({ id: p.id as string, nome: p.nome as string })),
+      /** Todos da EBD (professor que também é aluno aparece uma vez só), para "quem paga" */
+      pessoas: [
+        ...professores.map(p => ({ origem: 'professor', id: p.id, nome: p.nome, telefone: p.telefone, cargo: p.cargo, pessoa: p.pessoa })),
+        ...alunos.filter(a => !String(a.pessoa).startsWith('prof:'))
+          .map(a => ({ origem: 'aluno', id: a.id, nome: a.nome, telefone: a.telefone, cargo: a.cargo, pessoa: a.pessoa })),
+      ] as PessoaCadastro[],
     },
   }
 }
@@ -290,7 +316,7 @@ async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: 
   if (p.id) {
     const [r] = await sql`
       UPDATE revista_pagadores SET nome = ${nome}, telefone = ${telefone}, cargo = ${cargo}
-      WHERE id = ${p.id} AND congregacao_id = ${cid} RETURNING id
+      WHERE id = ${p.id} AND congregacao_id = ${cid} AND aluno_id IS NULL AND professor_id IS NULL RETURNING id
     `
     if (!r) throw new Error('Pagador não encontrado.')
     return r.id
@@ -300,7 +326,7 @@ async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: 
   const digitos = (telefone ?? '').replace(/\D/g, '')
   const [existe] = await sql`
     SELECT id FROM revista_pagadores
-    WHERE congregacao_id = ${cid} AND lower(nome) = lower(${nome})
+    WHERE congregacao_id = ${cid} AND lower(nome) = lower(${nome}) AND aluno_id IS NULL AND professor_id IS NULL
       AND cargo IS NOT DISTINCT FROM ${cargo}
       AND (${digitos} = '' OR telefone IS NULL OR regexp_replace(telefone, '\D', '', 'g') = ${digitos})
     LIMIT 1
@@ -313,6 +339,27 @@ async function salvarPagadorExterno(cid: string, p: { id?: string | null; nome: 
   return r.id
 }
 
+/** Pagador cadastrado na EBD que não pega revista: um registro por pessoa, reaproveitado */
+async function pagadorDoCadastro(cid: string, p: { origem: 'aluno' | 'professor'; id: string }): Promise<string> {
+  if (p.origem === 'professor') {
+    const [prof] = await sql`SELECT id, nome FROM professores WHERE id = ${p.id} AND congregacao_id = ${cid}`
+    if (!prof) throw new Error('Professor não encontrado.')
+    const [r] = await sql`
+      INSERT INTO revista_pagadores (congregacao_id, nome, professor_id) VALUES (${cid}, ${prof.nome}, ${prof.id})
+      ON CONFLICT (congregacao_id, professor_id) WHERE professor_id IS NOT NULL DO UPDATE SET nome = EXCLUDED.nome
+      RETURNING id
+    `
+    return r.id
+  }
+  const [aluno] = await sql`SELECT id, nome FROM alunos WHERE id = ${p.id} AND congregacao_id = ${cid}`
+  if (!aluno) throw new Error('Aluno não encontrado.')
+  const [r] = await sql`
+    INSERT INTO revista_pagadores (congregacao_id, nome, aluno_id) VALUES (${cid}, ${aluno.nome}, ${aluno.id})
+    ON CONFLICT (congregacao_id, aluno_id) WHERE aluno_id IS NOT NULL DO UPDATE SET nome = EXCLUDED.nome
+    RETURNING id
+  `
+  return r.id
+}
 
 export async function salvarItem(pedidoId: string, dados: {
   id?: string
@@ -328,6 +375,8 @@ export async function salvarItem(pedidoId: string, dados: {
   pagador_id?: string | null
   /** Pagador fora da EBD: com id atualiza o cadastro dele, sem id cadastra um novo */
   pagador_externo?: { id?: string | null; nome: string; telefone?: string | null; cargo?: string | null } | null
+  /** Pagador cadastrado na EBD que não está na lista de revistas */
+  pagador_cadastro?: { origem: 'aluno' | 'professor'; id: string } | null
 }): Promise<Resultado<{ id: string }>> {
   try {
     const { cid } = await exigirModulo('revistas', 'editar')
@@ -355,7 +404,10 @@ export async function salvarItem(pedidoId: string, dados: {
     const quantidade = Math.max(1, Math.min(500, Math.trunc(Number(dados.quantidade) || 1)))
     let pagador = dados.pagador_id && dados.pagador_id !== dados.id ? dados.pagador_id : null
     let pagadorExterno: string | null = null
-    if (dados.origem !== 'reserva' && dados.pagador_externo) {
+    if (dados.origem !== 'reserva' && dados.pagador_cadastro) {
+      pagadorExterno = await pagadorDoCadastro(cid, dados.pagador_cadastro)
+      pagador = null
+    } else if (dados.origem !== 'reserva' && dados.pagador_externo) {
       pagadorExterno = await salvarPagadorExterno(cid, dados.pagador_externo)
       pagador = null
     }

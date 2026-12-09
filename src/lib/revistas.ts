@@ -68,6 +68,21 @@ export interface PagadorExterno {
   nome: string
   telefone: string | null
   cargo: string | null
+  /** Vinculado a alguém cadastrado na EBD (que não pega revista) */
+  aluno_id: string | null
+  professor_id: string | null
+  /** Mesma chave de pessoa das linhas do pedido (junta a cobrança se ela também tiver revista) */
+  pessoa: string
+}
+
+/** Pessoa do cadastro da EBD, para escolher como pagador */
+export interface PessoaCadastro {
+  origem: 'aluno' | 'professor'
+  id: string
+  nome: string
+  telefone: string | null
+  cargo: string | null
+  pessoa: string
 }
 
 export interface Categoria {

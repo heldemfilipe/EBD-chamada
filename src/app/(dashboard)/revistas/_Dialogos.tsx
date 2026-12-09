@@ -17,7 +17,7 @@ import {
 import {
   CATEGORIAS_SUGERIDAS, MENSAGEM_COBRANCA_PADRAO, ORIGEM_LABEL, TIPOS_REVISTA, VARIAVEIS_COBRANCA,
   montarMensagemCobranca, nomeComCargo, nomeDoItem, nomeExibicao, nomeTrimestre, trimestreAtual,
-  type ConfigRevista, type ItemRevista, type OrigemItem, type PagadorExterno, type Pedido, type Precos, type TipoRevista,
+  type ConfigRevista, type ItemRevista, type OrigemItem, type PagadorExterno, type PessoaCadastro, type Pedido, type Precos, type TipoRevista,
 } from '@/lib/revistas'
 import { linkWhatsApp, telefoneWhatsApp } from '@/lib/lembrete-whatsapp'
 import { toast } from '@/lib/toast'
@@ -196,16 +196,20 @@ type EscolhaPagador =
   | { tipo: 'propria' }
   | { tipo: 'item'; id: string }
   | { tipo: 'externo'; id: string | null; nome: string; telefone: string; cargo: string }
+  /** Cadastrado na EBD mas sem revista no pedido (ex.: paga a do cônjuge) */
+  | { tipo: 'cadastro'; origem: 'aluno' | 'professor'; id: string; nome: string }
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }: {
+function PagadorPicker({ valor, onChange, pessoas, todos, externos, cadastro, turmaNome }: {
   valor: EscolhaPagador
   /** Todas as linhas do pedido (para mostrar o nome de quem já estava escolhido) */
   todos: ItemRevista[]
   onChange: (v: EscolhaPagador) => void
   pessoas: ItemRevista[]
   externos: PagadorExterno[]
+  /** Cadastrados na EBD que não têm revista no pedido */
+  cadastro: PessoaCadastro[]
   turmaNome: Map<string, string>
 }) {
   const [busca, setBusca] = useState('')
@@ -214,13 +218,16 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
   const rotulo =
     valor.tipo === 'propria' ? 'A própria pessoa'
     : valor.tipo === 'item' ? nomeExibicao(todos.find(p => p.id === valor.id) ?? { nome: null, origem: 'avulso', quantidade: 1, cargo: null })
+    : valor.tipo === 'cadastro' ? valor.nome
     : valor.nome
 
   const termo = semAcento(busca.trim())
   const filtra = (nome: string) => !termo || semAcento(nome).includes(termo)
   const listaPessoas = pessoas.filter(p => filtra(nomeExibicao(p))).slice(0, 30)
-  const listaExternos = externos.filter(e => filtra(nomeComCargo(e))).slice(0, 30)
-  const existeIgual = [...pessoas.map(p => nomeDoItem(p)), ...externos.map(e => e.nome)].some(n => semAcento(n) === termo)
+  // Vinculados ao cadastro aparecem na seção "Cadastrados na EBD"
+  const listaExternos = externos.filter(e => !e.aluno_id && !e.professor_id && filtra(nomeComCargo(e))).slice(0, 30)
+  const listaCadastro = termo ? cadastro.filter(c => filtra(nomeComCargo(c))).slice(0, 30) : []
+  const existeIgual = [...pessoas.map(p => nomeDoItem(p)), ...externos.map(e => e.nome), ...cadastro.map(c => c.nome)].some(n => semAcento(n) === termo)
 
   const escolher = (v: EscolhaPagador) => { onChange(v); setAberto(false); setBusca('') }
 
@@ -270,6 +277,14 @@ function PagadorPicker({ valor, onChange, pessoas, todos, externos, turmaNome }:
             <OpcaoPagador key={p.id} ativo={valor.tipo === 'item' && todos.find(t => t.id === valor.id)?.pessoa === p.pessoa} onSelect={() => escolher({ tipo: 'item', id: p.id })}>
               {nomeExibicao(p)}
               {p.turma_id && turmaNome.get(p.turma_id) && <span className="text-xs text-muted-foreground"> · {turmaNome.get(p.turma_id)}</span>}
+            </OpcaoPagador>
+          ))}
+          {listaCadastro.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Cadastrados na EBD, sem revista</p>}
+          {listaCadastro.map(c => (
+            <OpcaoPagador key={c.pessoa} ativo={valor.tipo === 'cadastro' && valor.id === c.id}
+              onSelect={() => escolher({ tipo: 'cadastro', origem: c.origem, id: c.id, nome: nomeComCargo(c) })}>
+              {nomeComCargo(c)}
+              <span className="text-xs text-muted-foreground"> · {c.origem === 'professor' ? 'professor' : 'aluno'}{c.telefone ? ` · ${c.telefone}` : ''}</span>
             </OpcaoPagador>
           ))}
           {listaExternos.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">Fora da EBD</p>}
@@ -353,7 +368,9 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     setLivro(item?.livro_apoio ?? false)
     const ext = item?.pagador_externo_id ? dados.pagadoresExternos.find(p => p.id === item.pagador_externo_id) : null
     setPagador(
-      ext ? { tipo: 'externo', id: ext.id, nome: ext.nome, telefone: ext.telefone ?? '', cargo: ext.cargo ?? '' }
+      ext && (ext.aluno_id || ext.professor_id)
+        ? { tipo: 'cadastro', origem: ext.professor_id ? 'professor' : 'aluno', id: (ext.professor_id ?? ext.aluno_id)!, nome: nomeComCargo(ext) }
+        : ext ? { tipo: 'externo', id: ext.id, nome: ext.nome, telefone: ext.telefone ?? '', cargo: ext.cargo ?? '' }
         : item?.pagador_id ? { tipo: 'item', id: item.pagador_id }
         : { tipo: 'propria' },
     )
@@ -375,6 +392,10 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
     i.pessoa !== item?.pessoa && i.origem !== 'reserva' && !i.pagador_id && !i.pagador_externo_id &&
     todos.findIndex(o => o.pessoa === i.pessoa) === idx)
 
+  // Quem está no cadastro da EBD mas não tem revista neste pedido
+  const pessoasNoPedido = new Set(dados.itens.map(i => i.pessoa))
+  const semRevista = dados.cadastro.pessoas.filter(c => !pessoasNoPedido.has(c.pessoa) && c.pessoa !== item?.pessoa)
+
   async function salvar() {
     setSalvando(true)
     const res = await salvarItem(pedidoId, {
@@ -392,6 +413,7 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
       pagador_externo: origem !== 'reserva' && pagador.tipo === 'externo'
         ? { id: pagador.id, nome: pagador.nome, telefone: pagador.telefone, cargo: pagador.cargo || null }
         : null,
+      pagador_cadastro: origem !== 'reserva' && pagador.tipo === 'cadastro' ? { origem: pagador.origem, id: pagador.id } : null,
     })
     setSalvando(false)
     if (!res.success) { toast(res.error, 'error'); return }
@@ -513,11 +535,12 @@ export function ItemDialog({ open, onClose, pedidoId, item, turmaInicial, dados,
                 pessoas={pagadores}
                 todos={dados.itens}
                 externos={dados.pagadoresExternos}
+                cadastro={semRevista}
                 turmaNome={new Map(dados.turmas.map(t => [t.id, t.nome]))}
               />
               {pagador.tipo !== 'externo' && (
                 <p className="text-xs text-muted-foreground">
-                  Digite o nome. Se quem paga não está na EBD (ex.: o pai de uma aluna), cadastre só para a cobrança.
+                  Digite o nome. Dá para escolher alguém da EBD que não pega revista (ex.: o marido que paga a da esposa) ou cadastrar quem não está na EBD, só para a cobrança.
                 </p>
               )}
             </div>
